@@ -95,7 +95,10 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
   comprobante (sin referencia). Recargos: ADDI 17% fijo; Datáfono 5% o 6% que elige el asesor
-  (`RECARGOS_ELEGIBLES`). Esos 4 crean cobro pendiente en Ingresos (`EMPRESAS_FINANCIERAS`) por el
+  (`RECARGOS_ELEGIBLES`). ADDI tiene además la forma "➖ Descontado del cupo (cupo completo)"
+  (`RECARGO_DESCONTABLE`, forma `descontado`): el monto digitado es el cupo, se resta el 17% y
+  `payment.amount` = abono real (cupo − recargo); se guarda `cupoUsado`.
+  Esos 4 crean cobro pendiente en Ingresos (`EMPRESAS_FINANCIERAS`) por el
   valor base sin recargo, con plazo de 7 días (`ING_DIAS_PLAZO`); el cobro guarda `metodo` y se
   agrupa con `ingClaveEmpresa()`. Transferencia, Tarjeta, Crédito BdB, Coordinadora, Gora y E-Credit
   salieron del menú pero su lógica queda para leer pagos antiguos.
