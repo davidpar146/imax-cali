@@ -2463,7 +2463,8 @@
                     coordinadora: 'Coordinadora', ecredit: 'E-Credit',
                     retoma: 'Retoma', otro: 'Otro'
                 };
-                return `${methodNames[p.method]}: ${formatMoney(p.amount)}`;
+                return `${methodNames[p.method]}: ${formatMoney(p.amount)}` +
+                    (p.cupoUsado ? ` (cupo ${formatMoney(p.cupoUsado)} − ${p.recargoPct}%)` : '');
             }).join('; ');
 
             const filas = documento.items.map(item => [
@@ -3501,6 +3502,9 @@
         // Recargo de 5% o 6% que elige el asesor: Datáfono (y 'credito' para pagos antiguos).
         const RECARGOS_ELEGIBLES = ['datafono', 'credito'];
         // Sin recargo: efectivo, bancolombia, bancobogota, retoma, otro.
+        // ADDI con cupo completo: el monto digitado es el cupo; el 17% se RESTA y lo que queda
+        // es el abono real a la venta (forma de recargo 'descontado').
+        const RECARGO_DESCONTABLE = ['addi'];
         let recCreditoPct = null;   // 5 o 6 cuando el medio tiene recargo elegible
         let recFormaActual = null;  // 'sumado' | 'efectivo' | 'transferencia'
 
@@ -3514,7 +3518,15 @@
         function recFormaLabel(forma) {
             return forma === 'sumado' ? 'sumado a la transacción'
                 : forma === 'efectivo' ? 'pagado en efectivo'
-                : forma === 'transferencia' ? 'pagado por transferencia' : '';
+                : forma === 'transferencia' ? 'pagado por transferencia'
+                : forma === 'descontado' ? 'descontado del cupo (cupo completo)' : '';
+        }
+        // Con "cupo completo" el campo Monto es el cupo usado, no el abono.
+        function recActualizarEtiquetaMonto(method) {
+            const lbl = document.querySelector('#payment-amount-group label');
+            if (!lbl) return;
+            lbl.textContent = (recFormaActual === 'descontado' && RECARGO_DESCONTABLE.includes(method))
+                ? 'Cupo ADDI usado (completo) *' : 'Monto *';
         }
         function recSetCreditoPct(p) { recCreditoPct = p; recRender(); }
         function recSetForma(f) { recFormaActual = f; recRender(); }
@@ -3527,6 +3539,7 @@
         function recReset() {
             recCreditoPct = null;
             recFormaActual = null;
+            recActualizarEtiquetaMonto('');
             const box = document.getElementById('recargo-section');
             if (box) { box.style.display = 'none'; box.innerHTML = ''; }
         }
@@ -3534,6 +3547,7 @@
             const box = document.getElementById('recargo-section');
             if (!box) return;
             const method = document.getElementById('payment-method').value;
+            recActualizarEtiquetaMonto(method);
             if (!recTieneRecargo(method)) { box.style.display = 'none'; box.innerHTML = ''; return; }
             box.style.display = 'block';
             const base = parsearValor(document.getElementById('payment-amount').value);
@@ -3548,15 +3562,23 @@
             }
             if (pct) {
                 const recargo = Math.round(base * pct / 100);
-                html += `<div class="rec-calc">
+                const descontado = recFormaActual === 'descontado' && RECARGO_DESCONTABLE.includes(method);
+                html += descontado
+                    ? `<div class="rec-calc">
+                        <div>Cupo usado ${formatMoney(base)} − <strong>${pct}%</strong> (${formatMoney(recargo)})</div>
+                        <div style="color:var(--gray-600);">Abono real a la venta: <strong>${formatMoney(base - recargo)}</strong></div>
+                    </div>`
+                    : `<div class="rec-calc">
                         <div>Recargo <strong>${pct}%</strong> sobre ${formatMoney(base)}: <strong>${formatMoney(recargo)}</strong></div>
                         <div style="color:var(--gray-600);">Total a cobrar (venta + recargo): <strong>${formatMoney(base + recargo)}</strong></div>
-                    </div>
+                    </div>`;
+                html += `
                     <div class="rec-sub">¿Cómo se paga el recargo?</div>
                     <div class="rec-btns">
                         <div class="rec-btn ${recFormaActual === 'sumado' ? 'on' : ''}" onclick="recSetForma('sumado')">➕ Sumado a la transacción</div>
                         <div class="rec-btn ${recFormaActual === 'efectivo' ? 'on' : ''}" onclick="recSetForma('efectivo')">💵 Efectivo</div>
                         <div class="rec-btn ${recFormaActual === 'transferencia' ? 'on' : ''}" onclick="recSetForma('transferencia')">🏦 Transferencia</div>
+                        ${RECARGO_DESCONTABLE.includes(method) ? `<div class="rec-btn ${descontado ? 'on' : ''}" onclick="recSetForma('descontado')">➖ Descontado del cupo (cupo completo)</div>` : ''}
                     </div>`;
             } else if (RECARGOS_ELEGIBLES.includes(method)) {
                 html += `<div class="rec-sub" style="color:var(--gray-500); font-weight:400;">Selecciona 5% o 6% para calcular el recargo.</div>`;
@@ -3622,6 +3644,12 @@
                 payment.recargoPct = pctR;
                 payment.recargoMonto = Math.round(amount * pctR / 100);
                 payment.recargoForma = recFormaActual;
+                if (recFormaActual === 'descontado' && RECARGO_DESCONTABLE.includes(method)) {
+                    // Cupo completo: lo digitado es el cupo; se resta el recargo y queda el abono real
+                    // (es lo que cuenta para el total pagado y para el cobro pendiente).
+                    payment.cupoUsado = amount;
+                    payment.amount = amount - payment.recargoMonto;
+                }
             } else {
                 payment.recargoPct = 0;
                 payment.recargoMonto = 0;
@@ -3661,6 +3689,7 @@
                                 ${formatMoney(pay.amount)}
                             </div>
                             ${pay.recargoMonto > 0 ? `<div class="item-detail" style="color:#b45309; margin-top:0.25rem;">💠 Recargo ${pay.recargoPct}%: ${formatMoney(pay.recargoMonto)} · ${recFormaLabel(pay.recargoForma)}</div>` : ''}
+                            ${pay.cupoUsado ? `<div class="item-detail">Cupo ADDI usado: ${formatMoney(pay.cupoUsado)} → abono ${formatMoney(pay.amount)}</div>` : ''}
                         </div>
                         <button class="btn-icon delete" onclick="eliminarPago(${pay.id})">×</button>
                     </div>
@@ -7210,7 +7239,8 @@
                     empresa, metodo: pago.method, remision: docName,
                     fecha_remision: documento.fecha,
                     cliente: documento.cliente, asesor: documento.asesor,
-                    monto_esperado: pago.amount,
+                    monto_esperado: pago.amount,   // abono real (sin recargo; con cupo completo, cupo − recargo)
+                    cupo_usado: pago.cupoUsado || null,
                     referencia_venta: pago.reference || null,
                     ingreso_registrado: null
                 };
