@@ -94,7 +94,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   duplicadas por doble clic. Cualquier botón nuevo que guarde en Drive debe hacer lo mismo.
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
-  comprobante (sin referencia). Recargos: ADDI 17% fijo; Datáfono 5% o 6% que elige el asesor
+  comprobante (sin referencia). Recargos: ADDI 17% fijo; Banco de Bogotá 6% fijo; Datáfono 5% o 6% que elige el asesor
   (`RECARGOS_ELEGIBLES`). ADDI tiene además la forma "➖ Descontado del cupo (cupo completo)"
   (`RECARGO_DESCONTABLE`, forma `descontado`): el monto digitado es el cupo, se resta el 17% y
   `payment.amount` = abono real (cupo − recargo); se guarda `cupoUsado`.

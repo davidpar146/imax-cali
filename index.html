@@ -3497,11 +3497,11 @@
         // Menú de ventas IMAX CALI: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
         // Medios que solo piden la foto del comprobante (sin referencia ni número de aprobación):
         const PAGOS_SOLO_FOTO = ['bancolombia', 'datafono', 'bancobogota', 'addi'];
-        // Recargo fijo: ADDI 17%. (tarjeta/gora/ecredit quedan solo para pagos antiguos.)
-        const RECARGOS_FIJOS = { tarjeta: 5, gora: 12, addi: 17, ecredit: 10 };
+        // Recargo fijo: ADDI 17%, Banco de Bogotá 6%. (tarjeta/gora/ecredit quedan solo para pagos antiguos.)
+        const RECARGOS_FIJOS = { tarjeta: 5, gora: 12, addi: 17, bancobogota: 6, ecredit: 10 };
         // Recargo de 5% o 6% que elige el asesor: Datáfono (y 'credito' para pagos antiguos).
         const RECARGOS_ELEGIBLES = ['datafono', 'credito'];
-        // Sin recargo: efectivo, bancolombia, bancobogota, retoma, otro.
+        // Sin recargo: efectivo, bancolombia, retoma, otro.
         // ADDI con cupo completo: el monto digitado es el cupo; el 17% se RESTA y lo que queda
         // es el abono real a la venta (forma de recargo 'descontado').
         const RECARGO_DESCONTABLE = ['addi'];
