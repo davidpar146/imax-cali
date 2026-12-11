@@ -7499,6 +7499,14 @@
             const m = String(c || '').match(/(\d+)\s*(GB|TB)/);
             return m ? parseInt(m[1]) * (m[2] === 'TB' ? 1024 : 1) : 99999;
         }
+        // Pesos desde lo que devuelve la hoja: "500,000.00", "$ 500.000,00", "500000" o un número.
+        // Quita primero los decimales (1–2 dígitos al final; los miles siempre van de a 3), si no
+        // "500,000.00" se leería como 50.000.000.
+        function eqParsearMonto(v) {
+            if (typeof v === 'number') return Math.round(v);
+            const s = String(v ?? '').trim().replace(/[.,]\d{1,2}\s*$/, '');
+            return parseInt(s.replace(/\D/g, ''), 10) || 0;
+        }
         function eqPrecioDe(modelo, capacidad) {
             const p = eqPrecios.find(x => x.modelo.toLowerCase() === String(modelo).toLowerCase() && x.capacidad === capacidad);
             return p ? p.precio : 0;
@@ -7514,8 +7522,8 @@
                 color: g('Color').trim(), condicion: g('Condición').trim(), bateria: g('Batería').trim(),
                 estado: g('Estado').trim() || 'Disponible', fechaIngreso: eqFechaISO(g('Fecha ingreso')),
                 fechaMov: eqFechaISO(g('Fecha último movimiento')), ultimoMov: g('Último movimiento'),
-                costo: parsearValor(g('Costo')), costoMant: parsearValor(g('Costo mantenimiento')),
-                precioVenta: parsearValor(g('Precio venta')), remision: g('Remisión'),
+                costo: eqParsearMonto(g('Costo')), costoMant: eqParsearMonto(g('Costo mantenimiento')),
+                precioVenta: eqParsearMonto(g('Precio venta')), remision: g('Remisión'),
                 original: g('Descripción original'), notas: g('Notas')
             };
         }
@@ -7595,7 +7603,7 @@
                 });
                 const [eqs, pre, mov] = r.result.valueRanges.map(v => v.values || []);
                 eqEquipos = eqs.map(eqFilaAObjeto).filter(e => e.imei);
-                eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: parsearValor(p[2]) }));
+                eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: eqParsearMonto(p[2]) }));
                 if (conMovimientos) eqMovimientos = mov.map(m => ({ fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' }));
             } else {
                 eqEquipos = []; eqPrecios = []; eqMovimientos = [];
@@ -7916,7 +7924,7 @@
                 nuevos.push({
                     imei, modelo: p.modelo, capacidad: p.capacidad, color: p.color, condicion: v(f, c.cond),
                     bateria: v(f, c.bat).replace(/\s+%/, '%'), estado, fechaIngreso: fecha, fechaMov: fecha,
-                    ultimoMov: v(f, c.mov) || 'Carga inicial', costo: parsearValor(v(f, c.costo)), costoMant: parsearValor(v(f, c.mant)),
+                    ultimoMov: v(f, c.mov) || 'Carga inicial', costo: eqParsearMonto(v(f, c.costo)), costoMant: eqParsearMonto(v(f, c.mant)),
                     precioVenta: 0, remision: '', original: desc, notas: notas.join(' · ')
                 });
             });
