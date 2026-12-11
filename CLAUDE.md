@@ -123,7 +123,17 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   todo, el costo y edita. La carga del Excel del sistema anterior (`eqImportarExcel`) lo sube
   convertido a hoja de Google temporal (sin librerías), lo interpreta con `eqParsearEquipo`, agrega
   solo IMEIs nuevos y omite prestados y no iPhone. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
-  🔴 >30 días. Fase 2 pendiente: descargar ventas y cargar retomas desde Remisiones.
+  🔴 >30 días. La carga de Excel es solo el punto de partida y nunca sobreescribe.
+- **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
+  `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
+  precio, remisión) y mete cada **retoma** de iPhone como **Por revisar** con costo = valor de la retoma (si el
+  IMEI ya existía, empieza un ciclo nuevo). Prestados y accesorios no se tocan; IMEIs que no están se anotan
+  solo en Movimientos. `procesarAnulacion` llama a `eqRevertirAnulacion()`: lo vendido en esa remisión vuelve a
+  Disponible y sus retomas quedan con nota para verificar. Ambos atrapan su error y solo avisan: la remisión
+  nunca se frena por el inventario. Si la hoja de inventario no existe, no hacen nada. En el formulario de ítem,
+  `eqRemisionImeiCambio()` muestra el aviso `eq-rem-imei-info` (equipo, estado, precio de lista; sin costo) y
+  autocompleta la descripción vacía si está Disponible; el escáner/OCR disparan el evento `input` para lo mismo.
+  Movimientos guarda como usuario al asesor de la remisión.
 - **Catálogo de accesorios**: `ACCESORIOS_CATALOGO` / `ACC_CATEGORIAS` (solo lo usa Remisiones).
   Los precios no van en el catálogo; se digitan en cada venta.
   El archivo se busca **por nombre** (`CLAVES-ASESORES…`, el más reciente) en la carpeta principal

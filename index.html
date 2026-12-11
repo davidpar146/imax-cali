@@ -796,9 +796,11 @@
             <div class="form-group">
                 <label>IMEI / Serie *</label>
                 <div class="input-with-button">
-                    <input type="text" id="item-imei" placeholder="351016864369465">
+                    <input type="text" id="item-imei" placeholder="351016864369465" oninput="eqRemisionImeiCambio()">
                     <button onclick="escanearCodigo()">📷</button>
                 </div>
+                <!-- Aviso del inventario de equipos (qué equipo es y si está disponible) -->
+                <div id="eq-rem-imei-info" style="display:none; font-size:0.8rem; margin-top:0.4rem; padding:0.45rem 0.6rem; border-radius:6px;"></div>
             </div>
             <div class="form-group">
                 <label>Precio Unitario *</label>
@@ -2989,7 +2991,7 @@
                 { fps: 10, qrbox: { width: 250, height: 250 } },
                 (decodedText) => {
                     const campo = document.getElementById(scanTargetField);
-                    if (campo) campo.value = decodedText;
+                    if (campo) { campo.value = decodedText; campo.dispatchEvent(new Event('input')); }
                     cerrarEscaner();
                     mostrarToast('✅ Código escaneado');
                 },
@@ -3046,7 +3048,7 @@
                     return;
                 }
                 const campo = document.getElementById(scanTargetField);
-                if (campo) campo.value = imei;
+                if (campo) { campo.value = imei; campo.dispatchEvent(new Event('input')); }
                 mostrarToast('✅ IMEI detectado: ' + imei);
 
             } catch (err) {
@@ -3565,6 +3567,8 @@
             document.getElementById('item-costo').value = '';
             document.getElementById('item-imei').value = '';
             document.getElementById('item-notas').value = '';
+            const eqInfo = document.getElementById('eq-rem-imei-info');
+            if (eqInfo) eqInfo.style.display = 'none';
             prestadoresReset();
             document.getElementById('prestado-por-group').style.display = 'none';
             currentEstado = null;
@@ -4201,6 +4205,7 @@
                 await agregarFilaExcel(documento, docName, jsonResult.id);
                 await registrarPrestadosEnDrive(documento, docName);
                 await registrarCobrosPendientes(documento, docName);
+                await eqRegistrarDesdeRemision(documento, docName);   // inventario de equipos (no frena la venta si falla)
 
                 // CAMBIO #2: Sumar +1 a frecuencia de cada prestador usado
                 const prestadoresUsados = [...new Set(
@@ -4531,6 +4536,7 @@
                 await agregarAnulacionExcel(anulacion, docName, jsonResult.id);
                 cerrarAnulacion();
                 mostrarToast('✅ Remisión anulada correctamente');
+                await eqRevertirAnulacion(numeroFormateado, asesor);   // equipos vendidos vuelven a Disponible
             } catch (error) {
                 console.error('Error procesando anulación:', error);
                 mostrarToast('❌ Error al procesar anulación');
@@ -7402,6 +7408,7 @@
         let eqPrecios = [];        // [{modelo, capacidad, precio}]
         let eqMovimientos = [];    // [{fecha, imei, equipo, movimiento, detalle, usuario}]
         let eqCargado = false;
+        let eqCargadoEn = 0;       // cuándo se leyó el inventario (para el aviso de IMEI en Remisiones)
         let eqAdmin = null;        // nombre del administrador autenticado (null = vista de asesor)
         let eqFiltro = 'Disponible';
         const eqGruposAbiertos = new Set();
@@ -7563,14 +7570,35 @@
             return (r.result.values || []).map(f => String(f[0] || '').trim());
         }
 
-        // filas: [[imei, equipo, movimiento, detalle]]
-        async function eqRegistrarMovimientos(id, filas) {
+        // filas: [[imei, equipo, movimiento, detalle]] · usuario: quién lo hizo (por defecto el admin autenticado;
+        // desde Remisiones va el asesor de la venta)
+        async function eqRegistrarMovimientos(id, filas, usuario) {
             if (!filas.length) return;
             const ahora = new Date().toLocaleString('es-CO');
+            const quien = usuario ?? (eqAdmin || '');
             await gapi.client.sheets.spreadsheets.values.append({
                 spreadsheetId: id, range: 'Movimientos!A:F', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
-                resource: { values: filas.map(f => [ahora, ...f, eqAdmin || '']) }
+                resource: { values: filas.map(f => [ahora, ...f, quien]) }
             });
+        }
+
+        // Lee el inventario (equipos, precios y movimientos) sin pintar nada. La usan la vista y Remisiones
+        // (el aviso de IMEI no necesita el historial: conMovimientos = false).
+        async function eqLeerInventario(conMovimientos = true) {
+            const id = await eqBuscarArchivo();
+            if (id) {
+                const r = await gapi.client.sheets.spreadsheets.values.batchGet({
+                    spreadsheetId: id, ranges: ['Equipos!A2:P', 'Precios!A2:C', ...(conMovimientos ? ['Movimientos!A2:F'] : [])]
+                });
+                const [eqs, pre, mov] = r.result.valueRanges.map(v => v.values || []);
+                eqEquipos = eqs.map(eqFilaAObjeto).filter(e => e.imei);
+                eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: parsearValor(p[2]) }));
+                if (conMovimientos) eqMovimientos = mov.map(m => ({ fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' }));
+            } else {
+                eqEquipos = []; eqPrecios = []; eqMovimientos = [];
+            }
+            eqCargado = true;
+            eqCargadoEn = Date.now();
         }
 
         async function eqCargar() {
@@ -7582,19 +7610,7 @@
             }
             cont.innerHTML = '<div class="card"><p style="text-align:center; color:var(--gray-500);">⏳ Cargando inventario...</p></div>';
             try {
-                const id = await eqBuscarArchivo();
-                if (id) {
-                    const r = await gapi.client.sheets.spreadsheets.values.batchGet({
-                        spreadsheetId: id, ranges: ['Equipos!A2:P', 'Precios!A2:C', 'Movimientos!A2:F']
-                    });
-                    const [eqs, pre, mov] = r.result.valueRanges.map(v => v.values || []);
-                    eqEquipos = eqs.map(eqFilaAObjeto).filter(e => e.imei);
-                    eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: parsearValor(p[2]) }));
-                    eqMovimientos = mov.map(m => ({ fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' }));
-                } else {
-                    eqEquipos = []; eqPrecios = []; eqMovimientos = [];
-                }
-                eqCargado = true;
+                await eqLeerInventario();
                 eqRender();
             } catch (e) {
                 console.error('Error cargando inventario de equipos:', e);
@@ -8020,6 +8036,176 @@
                 eqGuardando = false;
                 btn.disabled = false; btn.innerHTML = textoBtn;
             }
+        }
+
+        // ----- Fase 2: el inventario se alimenta de Remisiones -----
+        // Venta de equipo propio (por IMEI) → Vendido · Retoma recibida → Por revisar (costo = valor de la retoma).
+        // Los prestados no se tocan. Si algo falla, la remisión ya quedó guardada: solo se avisa.
+        const EQ_CACHE_MS = 2 * 60 * 1000;   // el aviso de IMEI relee el inventario si tiene más de 2 minutos
+        let eqImeiTimer = null;
+
+        function eqLimpiarImei(v) { return String(v || '').replace(/\s+/g, ''); }
+
+        // Lee la pestaña Equipos y devuelve un Map imei → equipo (con su fila real en la hoja)
+        async function eqLeerFilasEquipos(id) {
+            const r = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: id, range: 'Equipos!A2:P' });
+            const porImei = new Map();
+            (r.result.values || []).map(eqFilaAObjeto).forEach(e => { if (e.imei && !porImei.has(e.imei)) porImei.set(e.imei, e); });
+            return porImei;
+        }
+
+        async function eqEscribirFilas(id, cambios, nuevos) {
+            if (cambios.length) {
+                await gapi.client.sheets.spreadsheets.values.batchUpdate({ spreadsheetId: id, resource: { valueInputOption: 'RAW',
+                    data: cambios.map(e => ({ range: `Equipos!A${e.fila}:P${e.fila}`, values: [eqObjetoAFila(e)] })) } });
+            }
+            if (nuevos.length) {
+                await gapi.client.sheets.spreadsheets.values.append({
+                    spreadsheetId: id, range: 'Equipos!A:P', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+                    resource: { values: nuevos.map(eqObjetoAFila) }
+                });
+            }
+        }
+
+        // Se llama al guardar una remisión (después de subirla a Drive)
+        async function eqRegistrarDesdeRemision(documento, docName) {
+            const vistos = new Set();
+            const ventas = (documento.items || []).filter(i => {
+                const imei = eqLimpiarImei(i.imei);
+                if (i.tipo === 'accesorio' || i.estado !== 'propio' || !imei || vistos.has(imei)) return false;
+                vistos.add(imei); return true;
+            });
+            const retomas = (documento.payments || []).map(p => p.retomaItem)
+                .filter(rt => rt && eqLimpiarImei(rt.imei) && eqParsearEquipo(rt.descripcion).esIphone);   // solo iPhone
+            if (!ventas.length && !retomas.length) return;
+            try {
+                const id = await eqBuscarArchivo();
+                if (!id) return;   // todavía no se ha creado el inventario
+                const porImei = await eqLeerFilasEquipos(id);
+                const hoy = eqHoy();
+                const asesor = documento.asesor || '';
+                const cambios = [], nuevos = [], movs = [];
+                for (const it of ventas) {
+                    const imei = eqLimpiarImei(it.imei);
+                    const detalle = `${docName} · ${formatMoney(it.valor)} · ${asesor}`;
+                    const e = porImei.get(imei);
+                    if (!e) { movs.push([imei, it.descripcion, 'Venta (no estaba en el inventario)', detalle]); continue; }
+                    const antes = e.estado, remAntes = e.remision;
+                    Object.assign(e, { estado: 'Vendido', fechaMov: hoy, ultimoMov: `Vendido en ${docName}`, precioVenta: it.valor, remision: docName });
+                    cambios.push(e);
+                    const extra = antes === 'Vendido' ? ` · ya figuraba vendido${remAntes ? ' en ' + remAntes : ''}`
+                        : antes !== 'Disponible' ? ` · estaba ${antes}` : '';
+                    movs.push([imei, eqNombre(e), 'Venta', detalle + extra]);
+                }
+                for (const rt of retomas) {
+                    const imei = eqLimpiarImei(rt.imei);
+                    const nota = `Retoma ${docName} · estado ${rt.estado || '-'}`;
+                    const detalle = `${docName} · costo ${formatMoney(rt.valor)} · ${asesor}`;
+                    const e = porImei.get(imei);
+                    if (e) {
+                        // Ya estuvo en el inventario (p. ej. se vendió antes): empieza un ciclo nuevo
+                        const antes = e.estado;
+                        Object.assign(e, { estado: 'Por revisar', fechaIngreso: hoy, fechaMov: hoy, ultimoMov: `Retoma recibida en ${docName}`,
+                            costo: rt.valor, costoMant: 0, precioVenta: 0, remision: '', notas: [e.notas, nota].filter(Boolean).join(' | ') });
+                        if (e.fila && !cambios.includes(e)) cambios.push(e);
+                        movs.push([imei, eqNombre(e), 'Retoma recibida', `${detalle} · estaba ${antes}`]);
+                    } else {
+                        const p = eqParsearEquipo(rt.descripcion);
+                        const nuevo = { imei, modelo: p.modelo || '', capacidad: p.capacidad || '', color: p.color || '', condicion: 'Usado',
+                            bateria: '', estado: 'Por revisar', fechaIngreso: hoy, fechaMov: hoy, ultimoMov: `Retoma recibida en ${docName}`,
+                            costo: rt.valor, costoMant: 0, precioVenta: 0, remision: '', original: rt.descripcion,
+                            notas: [nota, p.ok && p.modelo ? '' : '⚠️ Revisar modelo / capacidad'].filter(Boolean).join(' · ') };
+                        porImei.set(imei, nuevo);
+                        nuevos.push(nuevo);
+                        movs.push([imei, eqNombre(nuevo), 'Retoma recibida', detalle]);
+                    }
+                }
+                await eqEscribirFilas(id, cambios, nuevos);
+                await eqRegistrarMovimientos(id, movs, asesor);
+                eqCargadoEn = 0;   // el próximo aviso de IMEI relee el inventario
+            } catch (e) {
+                console.error('Error actualizando el inventario desde la remisión:', e);
+                mostrarToast(eqMensajeError(e, 'La remisión se guardó, pero no se pudo actualizar el inventario de equipos'), 8000);
+            }
+        }
+
+        // Anulación de una remisión: sus equipos vendidos vuelven a Disponible; las retomas que entraron con ella
+        // quedan marcadas para verificar (no se sabe si el equipo se quedó en el local).
+        async function eqRevertirAnulacion(numeroFormateado, asesor) {
+            const docName = `Remision-${numeroFormateado}`;
+            try {
+                const id = await eqBuscarArchivo();
+                if (!id) return;
+                const porImei = await eqLeerFilasEquipos(id);
+                const hoy = eqHoy();
+                const cambios = [], movs = [];
+                let devueltos = 0;
+                for (const e of porImei.values()) {
+                    if (e.estado === 'Vendido' && e.remision === docName) {
+                        Object.assign(e, { estado: 'Disponible', fechaMov: hoy, ultimoMov: `Venta anulada (${docName})`, precioVenta: 0, remision: '' });
+                        cambios.push(e); devueltos++;
+                        movs.push([e.imei, eqNombre(e), 'Venta anulada', `${docName} anulada · vuelve a Disponible`]);
+                    } else if (e.ultimoMov === `Retoma recibida en ${docName}`) {
+                        Object.assign(e, { fechaMov: hoy, ultimoMov: `Retoma de ${docName} (remisión anulada)`,
+                            notas: [e.notas, `⚠️ ${docName} anulada: verificar si el equipo sigue en el local`].filter(Boolean).join(' | ') });
+                        cambios.push(e);
+                        movs.push([e.imei, eqNombre(e), 'Retoma de remisión anulada', 'Verificar si el equipo sigue en el local']);
+                    }
+                }
+                if (!cambios.length) return;
+                await eqEscribirFilas(id, cambios, []);
+                await eqRegistrarMovimientos(id, movs, asesor || '');
+                eqCargadoEn = 0;
+                if (devueltos) mostrarToast(`✅ Remisión anulada · ${devueltos} equipo(s) volvieron a Disponible en el inventario`, 5000);
+            } catch (e) {
+                console.error('Error devolviendo equipos al inventario por anulación:', e);
+                mostrarToast(eqMensajeError(e, 'La remisión se anuló, pero no se pudo actualizar el inventario de equipos'), 8000);
+            }
+        }
+
+        // Aviso debajo del IMEI en Remisiones: qué equipo es y si está disponible (solo avisa, no bloquea)
+        function eqRemisionImeiCambio() {
+            clearTimeout(eqImeiTimer);
+            const info = document.getElementById('eq-rem-imei-info');
+            if (info) info.style.display = 'none';
+            eqImeiTimer = setTimeout(eqRemisionRevisarImei, 600);
+        }
+
+        async function eqRemisionRevisarImei() {
+            const campo = document.getElementById('item-imei');
+            const info = document.getElementById('eq-rem-imei-info');
+            if (!campo || !info) return;
+            const imei = eqLimpiarImei(campo.value);
+            info.style.display = 'none';
+            if (imei.length < 10 || !accessToken) return;
+            try {
+                if (!eqCargado || Date.now() - eqCargadoEn > EQ_CACHE_MS) await eqLeerInventario(false);
+            } catch (e) {
+                console.warn('No se pudo consultar el inventario de equipos:', e);
+                return;
+            }
+            if (eqLimpiarImei(campo.value) !== imei || !eqSheetId) return;   // cambió mientras consultaba / aún no hay inventario
+            const e = eqEquipos.find(x => x.imei === imei);
+            let html, fondo, color;
+            if (!e) {
+                html = 'ℹ️ Este IMEI no está en el inventario de equipos.';
+                fondo = 'var(--gray-100)'; color = 'var(--gray-700)';
+            } else if (e.estado === 'Disponible') {
+                const precio = eqPrecioDe(e.modelo, e.capacidad);
+                html = `✅ En inventario: <strong>${mantEsc(eqNombre(e))}</strong> · Disponible${precio ? ` · Precio de lista ${formatMoney(precio)}` : ''}`;
+                fondo = '#dcfce7'; color = '#166534';
+                const desc = document.getElementById('item-descripcion');
+                if (desc && !desc.value.trim()) desc.value = eqNombre(e);
+            } else if (e.estado === 'Vendido') {
+                html = `⚠️ <strong>${mantEsc(eqNombre(e))}</strong> figura como <strong>VENDIDO</strong>${e.remision ? ` en ${mantEsc(e.remision)}` : ''}${e.fechaMov ? ` (${eqFechaCorta(e.fechaMov)})` : ''}. Revisa el IMEI antes de continuar.`;
+                fondo = '#fee2e2'; color = '#991b1b';
+            } else {
+                html = `⚠️ <strong>${mantEsc(eqNombre(e))}</strong> figura como <strong>${mantEsc(e.estado)}</strong>. Confirma con el administrador antes de venderlo.`;
+                fondo = '#fef3c7'; color = '#92400e';
+            }
+            info.innerHTML = html;
+            info.style.background = fondo; info.style.color = color;
+            info.style.display = 'block';
         }
 
         // ============= LÓGICA COBROS PENDIENTES Y PRESTADOS =============
