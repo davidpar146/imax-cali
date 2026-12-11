@@ -704,6 +704,7 @@
                 <button class="menu-item" id="menu-prestadores" onclick="mostrarModulo('prestadores')">💰 Pagar Prestadores</button>
                 <button class="menu-item" id="menu-ingresos" onclick="mostrarModulo('ingresos')">📥 Ingresos Pendientes</button>
                 <button class="menu-item" id="menu-gastos" onclick="mostrarModulo('gastos')">📦 Inventario</button>
+                <button class="menu-item" id="menu-equipos" onclick="mostrarModulo('equipos')">📱 Equipos</button>
                 <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
                 <button class="menu-item" id="menu-anular" onclick="mostrarAnular()">❌ Anular Remisión</button>
             </div>
@@ -2114,6 +2115,144 @@
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ===== MÓDULO EQUIPOS: inventario de iPhones (prefijo eq) ===== -->
+    <div class="container" id="modulo-equipos" style="display:none;">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+                <div class="card-title" style="margin:0;">📱 Inventario de Equipos</div>
+                <div style="display:flex; gap:0.4rem;">
+                    <button class="btn btn-secondary" style="width:auto; padding:0.5rem 0.8rem; font-size:0.82rem;" onclick="eqCargar()">🔄 Actualizar</button>
+                    <button class="btn btn-secondary" id="eq-btn-admin" style="width:auto; padding:0.5rem 0.8rem; font-size:0.82rem;" onclick="eqToggleAdmin()">🔐 Administrador</button>
+                </div>
+            </div>
+            <div id="eq-admin-barra" style="display:none; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+                <button class="btn btn-primary" id="eq-btn-importar" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirExcel()">⬆️ Cargar Excel</button>
+                <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirEquipo(null)">➕ Agregar equipo</button>
+                <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirPrecios()">💲 Lista de precios</button>
+                <input type="file" id="eq-archivo-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" onchange="eqImportarExcel(event)">
+            </div>
+            <div class="form-group" style="margin-bottom:0.6rem;">
+                <input type="text" id="eq-buscar" placeholder="🔍 Buscar modelo, color o IMEI..." oninput="eqRender()">
+            </div>
+            <div id="eq-filtros" style="display:flex; flex-wrap:wrap; gap:0.35rem;"></div>
+        </div>
+        <div id="eq-contenido"></div>
+    </div>
+
+    <!-- Equipos: acceso de administrador -->
+    <div id="eq-auth-modal" class="modal">
+        <div class="modal-content" style="max-width:420px;">
+            <div class="modal-header">
+                <h3>🔐 Modo administrador</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-auth-modal')">×</button>
+            </div>
+            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Permite ver costos, cargar el Excel, agregar o editar equipos y actualizar precios.</p>
+            <div class="form-group">
+                <label>Administrador</label>
+                <select id="eq-auth-asesor"><option value="">Seleccione...</option></select>
+            </div>
+            <div class="form-group">
+                <label>Clave *</label>
+                <input type="password" id="eq-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+            </div>
+            <button class="btn btn-primary" onclick="eqAutenticar()">🔓 Entrar</button>
+        </div>
+    </div>
+
+    <!-- Equipos: agregar / editar equipo (solo administrador) -->
+    <div id="eq-equipo-modal" class="modal">
+        <div class="modal-content" style="max-width:520px;">
+            <div class="modal-header">
+                <h3 id="eq-equipo-titulo">➕ Agregar equipo</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-equipo-modal')">×</button>
+            </div>
+            <div class="form-group">
+                <label>IMEI *</label>
+                <input type="text" id="eq-f-imei" placeholder="351016864369465" inputmode="numeric">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Modelo * (ej: 15 Pro Max)</label>
+                    <input type="text" id="eq-f-modelo" placeholder="15 Pro Max">
+                </div>
+                <div class="form-group">
+                    <label>Capacidad *</label>
+                    <select id="eq-f-capacidad">
+                        <option value="">Seleccione...</option>
+                        <option>64 GB</option><option>128 GB</option><option>256 GB</option><option>512 GB</option><option>1 TB</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Color</label>
+                    <input type="text" id="eq-f-color" placeholder="Azul">
+                </div>
+                <div class="form-group">
+                    <label>Condición</label>
+                    <select id="eq-f-condicion"><option value="">Sin dato</option><option>Usado</option><option>Nuevo</option></select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Batería</label>
+                    <input type="text" id="eq-f-bateria" placeholder="100%">
+                </div>
+                <div class="form-group">
+                    <label>Estado *</label>
+                    <select id="eq-f-estado"></select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Fecha de ingreso *</label>
+                    <input type="date" id="eq-f-fecha">
+                </div>
+                <div class="form-group">
+                    <label>Costo</label>
+                    <input type="text" id="eq-f-costo" placeholder="0" oninput="formatearInput(this)">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Costo de mantenimiento</label>
+                    <input type="text" id="eq-f-costomant" placeholder="0" oninput="formatearInput(this)">
+                </div>
+                <div class="form-group">
+                    <label>Notas</label>
+                    <input type="text" id="eq-f-notas" placeholder="Observaciones">
+                </div>
+            </div>
+            <div id="eq-f-historial" style="margin-bottom:0.75rem;"></div>
+            <button class="btn btn-success" id="eq-btn-guardar-equipo" onclick="eqGuardarEquipo()">💾 Guardar equipo</button>
+        </div>
+    </div>
+
+    <!-- Equipos: lista de precios (solo administrador) -->
+    <div id="eq-precios-modal" class="modal">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3>💲 Lista de precios</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-precios-modal')">×</button>
+            </div>
+            <p style="font-size:0.8rem; color:var(--gray-600); margin-bottom:0.6rem;">Precio de venta por modelo y capacidad. Los asesores lo ven junto a cada modelo.</p>
+            <div id="eq-precios-filas"></div>
+            <button class="btn btn-secondary" style="margin:0.5rem 0; padding:0.6rem;" onclick="eqAgregarFilaPrecio()">➕ Agregar precio</button>
+            <button class="btn btn-success" id="eq-btn-guardar-precios" onclick="eqGuardarPrecios()">💾 Guardar precios</button>
+        </div>
+    </div>
+
+    <!-- Equipos: resultado de la carga del Excel -->
+    <div id="eq-import-modal" class="modal">
+        <div class="modal-content" style="max-width:520px;">
+            <div class="modal-header">
+                <h3>⬆️ Carga del Excel</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-import-modal')">×</button>
+            </div>
+            <div id="eq-import-resultado"></div>
         </div>
     </div>
 
@@ -4302,7 +4441,7 @@
             document.getElementById('dropdown-menu').classList.toggle('show');
         }
 
-        const MODULOS = ['remisiones', 'mantenimientos', 'garantias', 'prestadores', 'ingresos', 'gastos'];
+        const MODULOS = ['remisiones', 'mantenimientos', 'garantias', 'prestadores', 'ingresos', 'gastos', 'equipos'];
 
         function mostrarModulo(modulo) {
             document.getElementById('main-content').style.display = 'none';
@@ -4325,6 +4464,7 @@
             }
             if (modulo === 'garantias') setTimeout(() => garIniciarFirma(), 100);
             if (modulo === 'ingresos') ingInicializar();
+            if (modulo === 'equipos') eqInicializar();
             if (modulo === 'gastos') {
                 gasInicializar();
                 setTimeout(() => gasPoblarSelectAsesor(), 300);
@@ -7217,6 +7357,668 @@
             } catch(e) {
                 console.error('Error procesando decisión:', e);
                 mostrarToast('❌ Error al procesar.');
+            }
+        }
+
+        // ============= MÓDULO EQUIPOS (inventario de iPhones, prefijo eq) =============
+        // El inventario vive en la hoja de Google "INVENTARIO-EQUIPOS-IMAX" (carpeta principal) con
+        // las pestañas Equipos / Movimientos / Precios. Los asesores ven Disponible y En mantenimiento;
+        // el administrador (clave del archivo de claves) ve todo, ve el costo y puede editar.
+        const EQ_ARCHIVO = 'INVENTARIO-EQUIPOS-IMAX';
+        const EQ_COLUMNAS = ['IMEI', 'Modelo', 'Capacidad', 'Color', 'Condición', 'Batería', 'Estado',
+            'Fecha ingreso', 'Fecha último movimiento', 'Último movimiento', 'Costo', 'Costo mantenimiento',
+            'Precio venta', 'Remisión', 'Descripción original', 'Notas'];
+        const EQ_ESTADOS = ['Disponible', 'En mantenimiento', 'Por revisar', 'Vendido', 'De baja', 'En consignación'];
+        const EQ_ESTADOS_ASESOR = ['Disponible', 'En mantenimiento'];
+        const EQ_ESTADOS_STOCK = ['Disponible', 'En mantenimiento', 'Por revisar'];   // cuentan para rotación y valor
+        const EQ_ESTADO_ESTILO = {
+            'Disponible': 'background:#dcfce7; color:#166534;', 'En mantenimiento': 'background:#fef3c7; color:#92400e;',
+            'Por revisar': 'background:#e0e7ff; color:#3730a3;', 'Vendido': 'background:#f3f4f6; color:#374151;',
+            'De baja': 'background:#fee2e2; color:#991b1b;', 'En consignación': 'background:#fae8ff; color:#86198f;'
+        };
+        // Lista de precios inicial (imagen de precios de dic. 2026): solo siembra la pestaña Precios al crearla.
+        const EQ_PRECIOS_INICIALES = [
+            ['13', '128 GB', 1250000], ['13 Pro', '128 GB', 1650000], ['13 Pro', '256 GB', 1700000],
+            ['13 Pro Max', '128 GB', 1850000], ['13 Pro Max', '256 GB', 2050000],
+            ['14', '128 GB', 1350000], ['14 Pro', '128 GB', 1750000], ['14 Pro', '256 GB', 1850000],
+            ['14 Pro Max', '128 GB', 1950000], ['14 Pro Max', '256 GB', 2150000],
+            ['15', '128 GB', 1800000], ['15 Pro', '128 GB', 2050000], ['15 Pro', '256 GB', 2250000],
+            ['15 Pro Max', '256 GB', 2480000], ['15 Pro Max', '512 GB', 2750000],
+            ['16', '128 GB', 2250000], ['16 Pro', '128 GB', 2550000], ['16 Pro', '256 GB', 2750000],
+            ['16 Pro Max', '256 GB', 2950000], ['16 Pro Max', '512 GB', 3050000],
+            ['17 Pro', '256 GB', 3750000], ['17 Pro Max', '256 GB', 4100000],
+            ['18 Pro Max', '256 GB', 5500000], ['18 Pro Max', '512 GB', 6100000]
+        ];
+        const EQ_DIAS_VERDE = 15, EQ_DIAS_AMARILLO = 30;   // semáforo de rotación: 🟢 ≤15 · 🟡 16–30 · 🔴 >30
+        const EQ_CAPACIDADES = ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB'];
+        const EQ_COLORES = { GOLD: 'Dorado', DORADO: 'Dorado', SILVER: 'Plateado', PLATEADO: 'Plateado', PLATA: 'Plateado',
+            BLACK: 'Negro', NEGRO: 'Negro', WHITE: 'Blanco', BLANCO: 'Blanco', BLUE: 'Azul', AZUL: 'Azul', ROSADO: 'Rosado',
+            ROSA: 'Rosado', PINK: 'Rosado', VERDE: 'Verde', GREEN: 'Verde', MORADO: 'Morado', PURPLE: 'Morado', LILA: 'Lila',
+            ROJO: 'Rojo', RED: 'Rojo', CELESTE: 'Celeste', GRAFITO: 'Grafito', NATURAL: 'Natural', NARANJA: 'Naranja',
+            ORANGE: 'Naranja', AMARILLO: 'Amarillo', TITANIO: 'Titanio', DESERT: 'Desierto', DESIERTO: 'Desierto', ULTRAMAR: 'Ultramar' };
+
+        let eqSheetId = null;
+        let eqEquipos = [];        // [{fila, imei, modelo, capacidad, ...}]
+        let eqPrecios = [];        // [{modelo, capacidad, precio}]
+        let eqMovimientos = [];    // [{fecha, imei, equipo, movimiento, detalle, usuario}]
+        let eqCargado = false;
+        let eqAdmin = null;        // nombre del administrador autenticado (null = vista de asesor)
+        let eqFiltro = 'Disponible';
+        const eqGruposAbiertos = new Set();
+        let eqGuardando = false;
+        let eqEditandoImei = null; // null = equipo nuevo
+
+        function eqInicializar() {
+            eqActualizarBarraAdmin();
+            eqCargar();
+        }
+
+        function eqCerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+
+        function eqHoy() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        // Acepta 2026-12-03, 03/12/2026, "2026-12-03 10:00" o número de serie de hoja de cálculo
+        function eqFechaISO(v) {
+            const s = String(v || '').trim();
+            let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+            m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+            if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Math.round((parseFloat(s) - 25569) * 86400000)).toISOString().slice(0, 10);
+            return '';
+        }
+
+        function eqFechaCorta(iso) {
+            if (!iso) return '-';
+            const [y, m, d] = iso.split('-');
+            return `${d}/${m}/${y}`;
+        }
+
+        function eqDias(fecha) {
+            if (!fecha) return null;
+            const [y, mo, d] = fecha.split('-').map(Number);
+            const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+            return Math.max(0, Math.round((hoy - new Date(y, mo - 1, d)) / 86400000));
+        }
+
+        function eqSemaforo(dias) {
+            if (dias == null) return { icono: '⚪', color: 'var(--gray-400)' };
+            if (dias <= EQ_DIAS_VERDE) return { icono: '🟢', color: '#16a34a' };
+            if (dias <= EQ_DIAS_AMARILLO) return { icono: '🟡', color: '#ca8a04' };
+            return { icono: '🔴', color: '#dc2626' };
+        }
+
+        // Separa modelo / capacidad / color de nombres escritos de muchas formas
+        // ("iPhone 13 Pro Max 128 GB Azul", "13 BASE 128", "IPHONE 16 PRO MAX GOLD256", "IPONE 17 ...").
+        function eqParsearEquipo(texto) {
+            const original = String(texto || '').trim();
+            let t = ' ' + original.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '') + ' ';
+            if (/IPAD|CARGADOR|AIRPODS|WATCH|MACBOOK|CABLE|FORRO/.test(t)) return { esIphone: false, original };
+            t = t.replace(/I\s*PH?ONE|IPHON(?=\s)/g, ' IPHONE ').replace(/\bMAZ\b/g, 'MAX').replace(/PROMAX/g, 'PRO MAX');
+            let capacidad = '';
+            let m = t.match(/(\d{2,4})\s*(GB|TB)/);
+            if (m) { capacidad = m[2] === 'TB' ? `${m[1]} TB` : `${m[1]} GB`; t = t.replace(m[0], ' '); }
+            else {
+                m = t.match(/(?:^|[^\d])(64|128|256|512|1024)(?!\d)/);
+                if (m) { capacidad = `${m[1]} GB`; t = t.replace(m[1], ' '); }
+            }
+            if (capacidad === '1024 GB') capacidad = '1 TB';
+            m = t.match(/(?:^|[^\d])(1[1-9])\s*(E)?(?![\dA-Z])/);
+            if (!m) return { esIphone: /IPHONE/.test(t), original, modelo: '', capacidad, color: '', ok: false };
+            const gen = m[1] + (m[2] ? 'e' : '');
+            t = t.replace(m[0], ' ');
+            const variante = /PRO\s+MAX/.test(t) ? 'Pro Max' : /\bPRO\b/.test(t) ? 'Pro'
+                : /\bPLUS\b/.test(t) ? 'Plus' : /\bMINI\b/.test(t) ? 'Mini' : '';
+            const NO_COLOR = new Set(['IPHONE', 'PRO', 'MAX', 'PLUS', 'MINI', 'DE', 'BASE', 'GB', 'TB', 'E', 'Y', 'CON', 'NUEVO', 'USADO']);
+            const palabras = t.replace(/[^A-Z\s]/g, ' ').split(/\s+/).filter(p => p && !NO_COLOR.has(p));
+            const color = palabras.map(p => EQ_COLORES[p] || (p.charAt(0) + p.slice(1).toLowerCase())).join(' ');
+            return { esIphone: true, original, modelo: variante ? `${gen} ${variante}` : gen, capacidad, color, ok: !!capacidad };
+        }
+
+        // Orden como la lista de precios: 13, 13 Pro, 13 Pro Max, 14 ...
+        function eqOrdenModelo(modelo) {
+            const m = String(modelo || '').match(/^(\d+)(e)?\s*(.*)$/);
+            if (!m) return 99999;
+            const variante = { '': 0, 'Mini': 1, 'Plus': 2, 'Pro': 3, 'Pro Max': 4 }[m[3]] ?? 5;
+            return parseInt(m[1]) * 100 + variante * 10 + (m[2] ? 1 : 0);
+        }
+        function eqOrdenCapacidad(c) {
+            const m = String(c || '').match(/(\d+)\s*(GB|TB)/);
+            return m ? parseInt(m[1]) * (m[2] === 'TB' ? 1024 : 1) : 99999;
+        }
+        function eqPrecioDe(modelo, capacidad) {
+            const p = eqPrecios.find(x => x.modelo.toLowerCase() === String(modelo).toLowerCase() && x.capacidad === capacidad);
+            return p ? p.precio : 0;
+        }
+        function eqNombre(e) {
+            return `iPhone ${e.modelo || '?'} ${e.capacidad || ''} ${e.color || ''}`.replace(/\s+/g, ' ').trim();
+        }
+
+        function eqFilaAObjeto(f, i) {
+            const g = k => String(f[EQ_COLUMNAS.indexOf(k)] ?? '');
+            return {
+                fila: i + 2, imei: g('IMEI').trim(), modelo: g('Modelo').trim(), capacidad: g('Capacidad').trim(),
+                color: g('Color').trim(), condicion: g('Condición').trim(), bateria: g('Batería').trim(),
+                estado: g('Estado').trim() || 'Disponible', fechaIngreso: eqFechaISO(g('Fecha ingreso')),
+                fechaMov: eqFechaISO(g('Fecha último movimiento')), ultimoMov: g('Último movimiento'),
+                costo: parsearValor(g('Costo')), costoMant: parsearValor(g('Costo mantenimiento')),
+                precioVenta: parsearValor(g('Precio venta')), remision: g('Remisión'),
+                original: g('Descripción original'), notas: g('Notas')
+            };
+        }
+        function eqObjetoAFila(e) {
+            return [e.imei, e.modelo, e.capacidad, e.color, e.condicion || '', e.bateria || '', e.estado,
+                e.fechaIngreso || '', e.fechaMov || '', e.ultimoMov || '', e.costo || '', e.costoMant || '',
+                e.precioVenta || '', e.remision || '', e.original || '', e.notas || ''];
+        }
+
+        function eqMensajeError(e, base) {
+            const cod = e?.status || e?.result?.error?.code || (String(e?.message || '').match(/failed: (\d{3})/) || [])[1];
+            if (String(cod) === '401') {
+                sesionMostrarAviso(true);
+                return '❌ Sesión de Google vencida: toca "Renovar sesión" e intenta de nuevo';
+            }
+            const det = e?.result?.error?.message || e?.message || '';
+            return `❌ ${base}${det ? ': ' + String(det).slice(0, 90) : ''}`;
+        }
+
+        // ----- Hoja de Google del inventario -----
+        async function eqBuscarArchivo() {
+            if (eqSheetId) return eqSheetId;
+            const r = await gapi.client.drive.files.list({
+                q: `name='${EQ_ARCHIVO}' and '${FOLDER_IDS.principal}' in parents and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`,
+                fields: 'files(id)', orderBy: 'createdTime', pageSize: 1
+            });
+            eqSheetId = r.result.files.length ? r.result.files[0].id : null;
+            return eqSheetId;
+        }
+
+        async function eqCrearArchivo() {
+            const r = await gapi.client.drive.files.create({
+                resource: { name: EQ_ARCHIVO, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [FOLDER_IDS.principal] },
+                fields: 'id'
+            });
+            const id = r.result.id;
+            const meta = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: id, fields: 'sheets.properties' });
+            const primera = meta.result.sheets[0].properties.sheetId;
+            await gapi.client.sheets.spreadsheets.batchUpdate({ spreadsheetId: id, resource: { requests: [
+                { updateSheetProperties: { properties: { sheetId: primera, title: 'Equipos', gridProperties: { frozenRowCount: 1 } }, fields: 'title,gridProperties.frozenRowCount' } },
+                { addSheet: { properties: { title: 'Movimientos', gridProperties: { frozenRowCount: 1 } } } },
+                { addSheet: { properties: { title: 'Precios', gridProperties: { frozenRowCount: 1 } } } }
+            ] } });
+            await gapi.client.sheets.spreadsheets.values.batchUpdate({ spreadsheetId: id, resource: { valueInputOption: 'RAW', data: [
+                { range: 'Equipos!A1', values: [EQ_COLUMNAS] },
+                { range: 'Movimientos!A1', values: [['Fecha', 'IMEI', 'Equipo', 'Movimiento', 'Detalle', 'Usuario']] },
+                { range: 'Precios!A1', values: [['Modelo', 'Capacidad', 'Precio'], ...EQ_PRECIOS_INICIALES] }
+            ] } });
+            eqSheetId = id;
+            return id;
+        }
+
+        async function eqImeisActuales(id) {
+            const r = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: id, range: 'Equipos!A2:A' });
+            return (r.result.values || []).map(f => String(f[0] || '').trim());
+        }
+
+        // filas: [[imei, equipo, movimiento, detalle]]
+        async function eqRegistrarMovimientos(id, filas) {
+            if (!filas.length) return;
+            const ahora = new Date().toLocaleString('es-CO');
+            await gapi.client.sheets.spreadsheets.values.append({
+                spreadsheetId: id, range: 'Movimientos!A:F', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+                resource: { values: filas.map(f => [ahora, ...f, eqAdmin || '']) }
+            });
+        }
+
+        async function eqCargar() {
+            const cont = document.getElementById('eq-contenido');
+            if (!cont) return;
+            if (!accessToken) {
+                cont.innerHTML = '<div class="card"><p style="text-align:center; color:var(--gray-500);">Inicia sesión para ver el inventario.</p></div>';
+                return;
+            }
+            cont.innerHTML = '<div class="card"><p style="text-align:center; color:var(--gray-500);">⏳ Cargando inventario...</p></div>';
+            try {
+                const id = await eqBuscarArchivo();
+                if (id) {
+                    const r = await gapi.client.sheets.spreadsheets.values.batchGet({
+                        spreadsheetId: id, ranges: ['Equipos!A2:P', 'Precios!A2:C', 'Movimientos!A2:F']
+                    });
+                    const [eqs, pre, mov] = r.result.valueRanges.map(v => v.values || []);
+                    eqEquipos = eqs.map(eqFilaAObjeto).filter(e => e.imei);
+                    eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: parsearValor(p[2]) }));
+                    eqMovimientos = mov.map(m => ({ fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' }));
+                } else {
+                    eqEquipos = []; eqPrecios = []; eqMovimientos = [];
+                }
+                eqCargado = true;
+                eqRender();
+            } catch (e) {
+                console.error('Error cargando inventario de equipos:', e);
+                cont.innerHTML = `<div class="card"><p style="text-align:center; color:var(--danger);">${mantEsc(eqMensajeError(e, 'Error cargando el inventario'))}</p></div>`;
+            }
+        }
+
+        // ----- Vista -----
+        function eqEstadosPermitidos() { return eqAdmin ? EQ_ESTADOS : EQ_ESTADOS_ASESOR; }
+
+        function eqRender() {
+            const cont = document.getElementById('eq-contenido');
+            if (!cont || !eqCargado) return;
+            const permitidos = eqEstadosPermitidos();
+            const filtros = eqAdmin ? [...EQ_ESTADOS, 'Todos'] : [...EQ_ESTADOS_ASESOR, 'Todos'];
+            if (!filtros.includes(eqFiltro)) eqFiltro = 'Disponible';
+            const base = eqEquipos.filter(e => eqAdmin || permitidos.includes(e.estado));
+            const cuenta = est => est === 'Todos' ? base.length : base.filter(e => e.estado === est).length;
+            document.getElementById('eq-filtros').innerHTML = filtros.map(f => `
+                <button type="button" onclick="eqSetFiltro('${f}')" style="padding:0.35rem 0.7rem; border-radius:16px; font-size:0.78rem; font-weight:600; cursor:pointer;
+                    ${eqFiltro === f ? 'background:var(--primary); color:white; border:2px solid var(--primary);' : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200);'}">
+                    ${f === 'Todos' ? 'Todos' : f} (${cuenta(f)})</button>`).join('');
+
+            if (!eqEquipos.length) {
+                cont.innerHTML = `<div class="card" style="text-align:center; padding:1.5rem;">
+                    <div style="font-size:2rem;">📱</div>
+                    <p style="font-weight:600; margin:0.5rem 0;">Todavía no hay equipos en el inventario</p>
+                    <p style="font-size:0.85rem; color:var(--gray-600);">${eqAdmin ? 'Usa "⬆️ Cargar Excel" para la carga inicial o "➕ Agregar equipo".' : 'El administrador debe hacer la carga inicial.'}</p>
+                </div>`;
+                return;
+            }
+
+            // Tarjetas resumen
+            const enStock = base.filter(e => e.estado === 'Disponible');
+            const viejos = enStock.filter(e => (eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO).length;
+            const tile = (titulo, valor, grad, filtro) => `
+                <div ${filtro ? `onclick="eqSetFiltro('${filtro}')"` : ''} style="${filtro ? 'cursor:pointer;' : ''} background:linear-gradient(135deg,${grad}); color:white; border-radius:10px; padding:0.7rem 0.4rem; text-align:center;">
+                    <div style="font-size:0.72rem; opacity:0.9;">${titulo}</div>
+                    <div style="font-weight:700; font-size:1.2rem; margin-top:0.15rem;">${valor}</div>
+                </div>`;
+            let tiles = tile('📱 Disponibles', enStock.length, '#15803d,#16a34a', 'Disponible') +
+                tile('🔧 En mantenimiento', cuenta('En mantenimiento'), '#d97706,#b45309', 'En mantenimiento') +
+                tile(`🔴 Más de ${EQ_DIAS_AMARILLO} días`, viejos, '#dc2626,#b91c1c', 'Disponible');
+            if (eqAdmin) {
+                const valor = eqEquipos.filter(e => EQ_ESTADOS_STOCK.includes(e.estado)).reduce((s, e) => s + (e.costo || 0) + (e.costoMant || 0), 0);
+                tiles += tile('🔍 Por revisar', cuenta('Por revisar'), '#4f46e5,#4338ca', 'Por revisar') +
+                    tile('💰 Costo en stock', formatMoney(valor), '#1e40af,#1d4ed8', null);
+            }
+
+            // Lista filtrada y agrupada por modelo
+            const q = (document.getElementById('eq-buscar').value || '').toLowerCase().trim();
+            const lista = base
+                .filter(e => eqFiltro === 'Todos' || e.estado === eqFiltro)
+                .filter(e => !q || [e.imei, 'iphone ' + e.modelo, e.capacidad, e.color, e.original, e.notas].join(' ').toLowerCase().includes(q));
+            const grupos = {};
+            lista.forEach(e => { const k = e.modelo || 'Sin clasificar'; (grupos[k] = grupos[k] || []).push(e); });
+            const claves = Object.keys(grupos).sort((a, b) => eqOrdenModelo(a) - eqOrdenModelo(b));
+            if (q || claves.length === 1) claves.forEach(k => eqGruposAbiertos.add(k));   // al buscar, mostrar resultados abiertos
+
+            cont.innerHTML = `
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:0.5rem; margin-bottom:1rem;">${tiles}</div>
+                <div style="font-size:0.75rem; color:var(--gray-500); margin:0 0 0.5rem;">
+                    Rotación: 🟢 hasta ${EQ_DIAS_VERDE} días · 🟡 ${EQ_DIAS_VERDE + 1}–${EQ_DIAS_AMARILLO} días · 🔴 más de ${EQ_DIAS_AMARILLO} días en inventario
+                </div>
+                ${claves.length ? claves.map(k => eqRenderGrupo(k, grupos[k])).join('')
+                    : '<div class="card"><p style="text-align:center; color:var(--gray-500); margin:0;">Sin equipos con este filtro</p></div>'}`;
+        }
+
+        function eqRenderGrupo(modelo, items) {
+            const abierto = eqGruposAbiertos.has(modelo);
+            const porCap = {};
+            items.forEach(e => { const c = e.capacidad || 'Sin capacidad'; porCap[c] = (porCap[c] || 0) + 1; });
+            const caps = Object.keys(porCap).sort((a, b) => eqOrdenCapacidad(a) - eqOrdenCapacidad(b));
+            const chips = caps.map(c => {
+                const precio = eqPrecioDe(modelo, c);
+                return `<span style="display:inline-block; background:var(--gray-100); border-radius:12px; padding:0.15rem 0.55rem; margin:0.15rem 0.25rem 0 0; font-size:0.75rem;">
+                    <strong>${c}</strong> ×${porCap[c]}${precio ? ' · ' + formatMoney(precio) : ''}</span>`;
+            }).join('');
+            const rojos = items.filter(e => EQ_ESTADOS_STOCK.includes(e.estado) && (eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO).length;
+            const ordenados = items.slice().sort((a, b) => eqOrdenCapacidad(a.capacidad) - eqOrdenCapacidad(b.capacidad)
+                || (eqDias(b.fechaIngreso) ?? 0) - (eqDias(a.fechaIngreso) ?? 0));
+            return `
+                <div class="card" style="border-left:4px solid var(--primary); margin-bottom:0.6rem; padding:0.85rem 1rem;">
+                    <div onclick="eqToggleGrupo(this, '${mantEsc(modelo)}')" style="cursor:pointer;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
+                            <div style="font-weight:700; font-size:1rem;">${modelo === 'Sin clasificar' ? '⚠️ Sin clasificar' : 'iPhone ' + mantEsc(modelo)}</div>
+                            <div style="display:flex; align-items:center; gap:0.5rem;">
+                                ${rojos ? `<span style="font-size:0.75rem; color:#dc2626; font-weight:600;">🔴 ${rojos}</span>` : ''}
+                                <span style="font-weight:700; font-size:1.1rem; color:var(--primary);">${items.length}</span>
+                                <span class="eq-flecha" style="color:var(--gray-500); font-size:0.8rem;">${abierto ? '▲' : '▼'}</span>
+                            </div>
+                        </div>
+                        <div>${chips}</div>
+                    </div>
+                    <div style="display:${abierto ? 'block' : 'none'}; margin-top:0.7rem;">${ordenados.map(eqRenderEquipo).join('')}</div>
+                </div>`;
+        }
+
+        function eqRenderEquipo(e) {
+            const enStock = EQ_ESTADOS_STOCK.includes(e.estado);
+            const dias = eqDias(e.fechaIngreso);
+            const sem = eqSemaforo(dias);
+            const precio = eqPrecioDe(e.modelo, e.capacidad);
+            const lineaTiempo = enStock
+                ? `<div style="font-size:0.72rem; color:${sem.color}; font-weight:600;">${sem.icono} ${dias ?? '?'} día(s) en inventario · ingresó ${eqFechaCorta(e.fechaIngreso)}</div>`
+                : `<div style="font-size:0.72rem; color:var(--gray-500);">${mantEsc(e.estado)} desde ${eqFechaCorta(e.fechaMov)}${e.remision ? ' · ' + mantEsc(e.remision) : ''}</div>`;
+            const lineaCosto = eqAdmin ? `<div style="font-size:0.72rem; color:var(--gray-700);">💰 Costo ${formatMoney(e.costo || 0)}${e.costoMant ? ' + mant. ' + formatMoney(e.costoMant) : ''}${precio && enStock ? ` · Margen a precio de lista ${formatMoney(precio - (e.costo || 0) - (e.costoMant || 0))}` : ''}</div>` : '';
+            return `
+                <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.5rem 0.6rem; background:var(--gray-50); border-radius:8px; margin-bottom:0.35rem;">
+                    <div style="min-width:0;">
+                        <div style="font-weight:600; font-size:0.85rem;">${mantEsc(e.capacidad || '⚠️ Sin capacidad')} · ${mantEsc(e.color || 'Sin color')}${e.condicion ? ` · <span style="color:${e.condicion === 'Nuevo' ? '#1d4ed8' : 'var(--gray-600)'};">${mantEsc(e.condicion)}</span>` : ''}</div>
+                        <div style="font-size:0.72rem; color:var(--gray-600);">IMEI ${mantEsc(e.imei)}${e.bateria ? ' · 🔋 ' + mantEsc(e.bateria) : ''}</div>
+                        ${lineaTiempo}${lineaCosto}
+                        ${e.notas ? `<div style="font-size:0.72rem; color:var(--gray-500);">📝 ${mantEsc(e.notas)}</div>` : ''}
+                    </div>
+                    <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:0.3rem;">
+                        <span style="font-size:0.7rem; font-weight:600; border-radius:10px; padding:0.1rem 0.5rem; white-space:nowrap; ${EQ_ESTADO_ESTILO[e.estado] || 'background:#f3f4f6;'}">${mantEsc(e.estado)}</span>
+                        ${eqAdmin ? `<button type="button" onclick="eqAbrirEquipo('${mantEsc(e.imei)}')" style="border:none; background:var(--gray-200); border-radius:6px; padding:0.25rem 0.5rem; cursor:pointer; font-size:0.8rem;">✏️ Editar</button>` : ''}
+                    </div>
+                </div>`;
+        }
+
+        function eqSetFiltro(f) { eqFiltro = f; eqRender(); }
+
+        function eqToggleGrupo(header, modelo) {
+            const cuerpo = header.nextElementSibling;
+            const abrir = cuerpo.style.display === 'none';
+            cuerpo.style.display = abrir ? 'block' : 'none';
+            const flecha = header.querySelector('.eq-flecha');
+            if (flecha) flecha.textContent = abrir ? '▲' : '▼';
+            if (abrir) eqGruposAbiertos.add(modelo); else eqGruposAbiertos.delete(modelo);
+        }
+
+        // ----- Administrador -----
+        function eqActualizarBarraAdmin() {
+            const barra = document.getElementById('eq-admin-barra');
+            const btn = document.getElementById('eq-btn-admin');
+            if (barra) barra.style.display = eqAdmin ? 'flex' : 'none';
+            if (btn) btn.textContent = eqAdmin ? `🔓 Salir (${eqAdmin})` : '🔐 Administrador';
+        }
+
+        function eqToggleAdmin() {
+            if (eqAdmin) {
+                eqAdmin = null;
+                eqActualizarBarraAdmin();
+                eqRender();
+                mostrarToast('🔒 Saliste del modo administrador');
+                return;
+            }
+            const admins = Object.keys(clavesAsesores).sort().filter(n => tienePermiso(n, 'administrador') || tienePermiso(n, 'admin'));
+            if (!admins.length) { mostrarToast('⚠️ No hay administradores en el archivo de claves'); return; }
+            document.getElementById('eq-auth-asesor').innerHTML = '<option value="">Seleccione...</option>' +
+                admins.map(n => `<option value="${mantEsc(n)}">${mantEsc(n)}</option>`).join('');
+            document.getElementById('eq-auth-clave').value = '';
+            document.getElementById('eq-auth-modal').classList.add('active');
+        }
+
+        function eqAutenticar() {
+            const nombre = document.getElementById('eq-auth-asesor').value;
+            const clave = document.getElementById('eq-auth-clave').value;
+            if (!nombre || !clave) { mostrarToast('⚠️ Selecciona el administrador e ingresa la clave'); return; }
+            if (clavesAsesores[nombre] !== clave) {
+                mostrarToast('❌ Clave incorrecta');
+                document.getElementById('eq-auth-clave').value = '';
+                return;
+            }
+            if (!tienePermiso(nombre, 'administrador') && !tienePermiso(nombre, 'admin')) { mostrarToast('❌ No tiene permiso de administrador'); return; }
+            eqAdmin = nombre;
+            eqCerrarModal('eq-auth-modal');
+            eqActualizarBarraAdmin();
+            eqRender();
+            mostrarToast(`✅ Modo administrador: ${nombre}`);
+        }
+
+        // ----- Agregar / editar equipo -----
+        function eqAbrirEquipo(imei) {
+            if (!eqAdmin) return;
+            const e = imei ? eqEquipos.find(x => x.imei === imei) : null;
+            eqEditandoImei = e ? e.imei : null;
+            const $ = id => document.getElementById(id);
+            $('eq-equipo-titulo').textContent = e ? `✏️ ${eqNombre(e)}` : '➕ Agregar equipo';
+            $('eq-f-estado').innerHTML = EQ_ESTADOS.map(s => `<option>${s}</option>`).join('');
+            $('eq-f-imei').value = e ? e.imei : '';
+            $('eq-f-imei').readOnly = !!e;
+            $('eq-f-modelo').value = e ? e.modelo : '';
+            $('eq-f-capacidad').value = e && EQ_CAPACIDADES.includes(e.capacidad) ? e.capacidad : '';
+            $('eq-f-color').value = e ? e.color : '';
+            $('eq-f-condicion').value = e && ['Usado', 'Nuevo'].includes(e.condicion) ? e.condicion : '';
+            $('eq-f-bateria').value = e ? e.bateria : '';
+            $('eq-f-estado').value = e && EQ_ESTADOS.includes(e.estado) ? e.estado : 'Disponible';
+            $('eq-f-fecha').value = e ? (e.fechaIngreso || eqHoy()) : eqHoy();
+            $('eq-f-costo').value = e && e.costo ? new Intl.NumberFormat('es-CO').format(e.costo) : '';
+            $('eq-f-costomant').value = e && e.costoMant ? new Intl.NumberFormat('es-CO').format(e.costoMant) : '';
+            $('eq-f-notas').value = e ? e.notas : '';
+            const hist = e ? eqMovimientos.filter(m => m.imei === e.imei).slice(-10).reverse() : [];
+            $('eq-f-historial').innerHTML = e ? `
+                <div style="font-size:0.8rem; font-weight:600; color:var(--gray-700); margin-bottom:0.3rem;">📜 Historial</div>
+                ${hist.length ? hist.map(m => `<div style="font-size:0.75rem; color:var(--gray-600); border-left:3px solid var(--gray-200); padding:0.15rem 0 0.15rem 0.5rem; margin-bottom:0.2rem;">
+                    <strong>${mantEsc(m.movimiento)}</strong>${m.detalle ? ' · ' + mantEsc(m.detalle) : ''}<br>${mantEsc(m.fecha)}${m.usuario ? ' · ' + mantEsc(m.usuario) : ''}</div>`).join('')
+                    : '<div style="font-size:0.75rem; color:var(--gray-500);">Sin movimientos registrados</div>'}
+                ${e.original ? `<div style="font-size:0.72rem; color:var(--gray-500); margin-top:0.3rem;">Nombre original: ${mantEsc(e.original)}</div>` : ''}` : '';
+            $('eq-equipo-modal').classList.add('active');
+        }
+
+        // "iPhone 15 pro max" / "15 PRO MAX" → "15 Pro Max"
+        function eqNormalizarModelo(texto) {
+            const p = eqParsearEquipo('iPhone ' + String(texto || '').replace(/iphone/i, '') + ' 128 GB');
+            return p.esIphone && p.modelo ? p.modelo : String(texto || '').trim();
+        }
+
+        async function eqGuardarEquipo() {
+            if (!eqAdmin || eqGuardando) return;
+            const $ = id => document.getElementById(id);
+            const imei = $('eq-f-imei').value.replace(/\s+/g, '');
+            const modelo = eqNormalizarModelo($('eq-f-modelo').value);
+            const capacidad = $('eq-f-capacidad').value;
+            const estado = $('eq-f-estado').value;
+            const fechaIngreso = $('eq-f-fecha').value;
+            if (!imei || !modelo || !capacidad || !estado || !fechaIngreso) {
+                mostrarToast('⚠️ Completa IMEI, modelo, capacidad, estado y fecha de ingreso'); return;
+            }
+            const anterior = eqEditandoImei ? eqEquipos.find(x => x.imei === eqEditandoImei) : null;
+            const eq = {
+                ...(anterior || {}), imei, modelo, capacidad, estado, fechaIngreso,
+                color: $('eq-f-color').value.trim(), condicion: $('eq-f-condicion').value, bateria: $('eq-f-bateria').value.trim(),
+                costo: parsearValor($('eq-f-costo').value), costoMant: parsearValor($('eq-f-costomant').value),
+                notas: $('eq-f-notas').value.trim(), fechaMov: eqHoy()
+            };
+            const movimiento = !anterior ? 'Ingreso manual'
+                : anterior.estado !== estado ? `Cambio de estado: ${anterior.estado} → ${estado}` : 'Datos actualizados';
+            eq.ultimoMov = movimiento;
+            eqGuardando = true;
+            const btn = $('eq-btn-guardar-equipo');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Guardando...';
+            try {
+                const id = eqSheetId || await eqBuscarArchivo() || await eqCrearArchivo();
+                const imeis = await eqImeisActuales(id);
+                const pos = imeis.indexOf(imei);
+                if (!anterior && pos >= 0) { mostrarToast('⚠️ Ya hay un equipo con ese IMEI en el inventario'); return; }
+                if (pos >= 0) {
+                    await gapi.client.sheets.spreadsheets.values.update({
+                        spreadsheetId: id, range: `Equipos!A${pos + 2}:P${pos + 2}`, valueInputOption: 'RAW',
+                        resource: { values: [eqObjetoAFila(eq)] }
+                    });
+                } else {
+                    await gapi.client.sheets.spreadsheets.values.append({
+                        spreadsheetId: id, range: 'Equipos!A:P', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+                        resource: { values: [eqObjetoAFila(eq)] }
+                    });
+                }
+                await eqRegistrarMovimientos(id, [[imei, eqNombre(eq), movimiento, `Estado: ${estado}`]]);
+                eqCerrarModal('eq-equipo-modal');
+                mostrarToast(anterior ? '✅ Equipo actualizado' : '✅ Equipo agregado al inventario');
+                await eqCargar();
+            } catch (e) {
+                console.error('Error guardando equipo:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo guardar el equipo'), 6000);
+            } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        // ----- Carga del Excel (exportado del sistema anterior) -----
+        function eqElegirExcel() {
+            if (!eqAdmin || eqGuardando) return;
+            document.getElementById('eq-archivo-excel').click();
+        }
+
+        // filas: valores de la hoja "Equipos" del Excel (primera fila = encabezados)
+        function eqInterpretarExcel(filas) {
+            const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+            const h = (filas[0] || []).map(norm);
+            const col = n => h.indexOf(n);
+            const iImei = col('imei'), iEquipo = col('equipo');
+            if (iImei < 0 || iEquipo < 0) throw new Error('El Excel no tiene las columnas "IMEI" y "Equipo"');
+            const c = { prop: col('propiedad'), est: col('estado'), fecha: col('fecha del ultimo movimiento'), mov: col('ultimo movimiento'),
+                costo: col('costo'), mant: col('costos de mantenimiento'), tec: col('tecnico'), bat: col('bateria'), cond: col('condicion') };
+            const v = (f, i) => i >= 0 ? String(f[i] ?? '').trim() : '';
+            const nuevos = [], omitidos = [], vistos = new Set();
+            filas.slice(1).forEach(f => {
+                const imei = v(f, iImei).replace(/\s+/g, '');
+                const desc = v(f, iEquipo);
+                if (!imei && !desc) return;
+                if (!imei) { omitidos.push(`${desc}: sin IMEI`); return; }
+                if (/consignaci|prestad/i.test(v(f, c.prop))) { omitidos.push(`${desc} (${imei}): equipo prestado`); return; }
+                const p = eqParsearEquipo(desc);
+                if (!p.esIphone) { omitidos.push(`${desc} (${imei}): no es iPhone`); return; }
+                if (vistos.has(imei)) { omitidos.push(`${desc} (${imei}): IMEI repetido en el Excel`); return; }
+                vistos.add(imei);
+                let estado = v(f, c.est) || 'Disponible';
+                const notas = [];
+                const consig = estado.match(/^en consignaci[oó]n con (.+)$/i);
+                if (consig) { estado = 'En consignación'; notas.push(`Con ${consig[1]}`); }
+                estado = EQ_ESTADOS.find(s => norm(s) === norm(estado)) || estado;
+                if (v(f, c.tec)) notas.push(`Técnico: ${v(f, c.tec)}`);
+                if (!p.ok) notas.push('⚠️ Revisar: el nombre no trae capacidad');
+                const fecha = eqFechaISO(v(f, c.fecha)) || eqHoy();   // sin fecha de ingreso: se usa la del último movimiento
+                nuevos.push({
+                    imei, modelo: p.modelo, capacidad: p.capacidad, color: p.color, condicion: v(f, c.cond),
+                    bateria: v(f, c.bat).replace(/\s+%/, '%'), estado, fechaIngreso: fecha, fechaMov: fecha,
+                    ultimoMov: v(f, c.mov) || 'Carga inicial', costo: parsearValor(v(f, c.costo)), costoMant: parsearValor(v(f, c.mant)),
+                    precioVenta: 0, remision: '', original: desc, notas: notas.join(' · ')
+                });
+            });
+            return { nuevos, omitidos };
+        }
+
+        async function eqImportarExcel(event) {
+            const archivo = event.target.files[0];
+            event.target.value = '';
+            if (!archivo || !eqAdmin || eqGuardando) return;
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-importar');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Cargando Excel...';
+            let tmpId = null;
+            try {
+                // 1) Se sube convertido a hoja de Google (temporal) para leerlo sin librerías externas
+                const form = new FormData();
+                form.append('metadata', new Blob([JSON.stringify({
+                    name: `TEMP-IMPORTACION-${Date.now()}`, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [FOLDER_IDS.principal]
+                })], { type: 'application/json' }));
+                form.append('file', new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+                const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+                    method: 'POST', headers: { 'Authorization': 'Bearer ' + accessToken }, body: form
+                });
+                if (!resp.ok) {
+                    if (resp.status === 401) sesionMostrarAviso(true);
+                    throw new Error(`Drive upload failed: ${resp.status}`);
+                }
+                tmpId = (await resp.json()).id;
+                const meta = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: tmpId, fields: 'sheets.properties.title' });
+                const titulos = meta.result.sheets.map(s => s.properties.title);
+                const hoja = titulos.includes('Equipos') ? 'Equipos' : titulos[0];
+                const val = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: tmpId, range: `'${hoja}'!A1:Z` });
+                // 2) Interpretar y agregar solo los IMEI que no estén ya en el inventario
+                const { nuevos, omitidos } = eqInterpretarExcel(val.result.values || []);
+                const id = eqSheetId || await eqBuscarArchivo() || await eqCrearArchivo();
+                const existentes = new Set(await eqImeisActuales(id));
+                const aAgregar = nuevos.filter(e => !existentes.has(e.imei));
+                if (aAgregar.length) {
+                    await gapi.client.sheets.spreadsheets.values.append({
+                        spreadsheetId: id, range: 'Equipos!A:P', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
+                        resource: { values: aAgregar.map(eqObjetoAFila) }
+                    });
+                    await eqRegistrarMovimientos(id, aAgregar.map(e => [e.imei, eqNombre(e), 'Carga inicial desde Excel', `Estado: ${e.estado}`]));
+                }
+                const sinCap = aAgregar.filter(e => !e.capacidad).length;
+                document.getElementById('eq-import-resultado').innerHTML = `
+                    <p style="font-weight:600; color:var(--success); margin-bottom:0.5rem;">✅ ${aAgregar.length} equipo(s) agregados al inventario</p>
+                    ${nuevos.length - aAgregar.length ? `<p style="font-size:0.85rem; margin-bottom:0.4rem;">↩️ ${nuevos.length - aAgregar.length} ya estaban en el inventario (no se tocaron)</p>` : ''}
+                    ${sinCap ? `<p style="font-size:0.85rem; margin-bottom:0.4rem; color:#b45309;">⚠️ ${sinCap} sin capacidad en el nombre: quedan en el inventario marcados para revisar (✏️ Editar)</p>` : ''}
+                    ${omitidos.length ? `<p style="font-size:0.85rem; margin-bottom:0.3rem;">⏭️ ${omitidos.length} omitido(s):</p>
+                        <div style="font-size:0.75rem; color:var(--gray-600); max-height:180px; overflow-y:auto; background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
+                            ${omitidos.map(o => `<div>• ${mantEsc(o)}</div>`).join('')}</div>` : ''}`;
+                document.getElementById('eq-import-modal').classList.add('active');
+                await eqCargar();
+            } catch (e) {
+                console.error('Error cargando Excel de equipos:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo cargar el Excel'), 7000);
+            } finally {
+                if (tmpId) { try { await gapi.client.drive.files.delete({ fileId: tmpId }); } catch (e) { console.warn('No se pudo borrar el archivo temporal', e); } }
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        // ----- Lista de precios -----
+        function eqPrecioFilaHTML(p) {
+            return `<div class="eq-precio-fila" style="display:grid; grid-template-columns:1.3fr 1fr 1.2fr auto; gap:0.35rem; margin-bottom:0.35rem;">
+                <input type="text" class="eq-p-modelo" value="${mantEsc(p.modelo)}" placeholder="15 Pro Max">
+                <select class="eq-p-capacidad">${EQ_CAPACIDADES.map(c => `<option ${c === p.capacidad ? 'selected' : ''}>${c}</option>`).join('')}</select>
+                <input type="text" class="eq-p-precio" value="${p.precio ? new Intl.NumberFormat('es-CO').format(p.precio) : ''}" placeholder="0" oninput="formatearInput(this)">
+                <button type="button" onclick="this.parentElement.remove()" style="border:none; background:var(--gray-200); border-radius:6px; cursor:pointer; padding:0 0.6rem;">🗑️</button>
+            </div>`;
+        }
+
+        function eqAbrirPrecios() {
+            if (!eqAdmin) return;
+            const lista = (eqPrecios.length ? eqPrecios : EQ_PRECIOS_INICIALES.map(([modelo, capacidad, precio]) => ({ modelo, capacidad, precio })))
+                .slice().sort((a, b) => eqOrdenModelo(a.modelo) - eqOrdenModelo(b.modelo) || eqOrdenCapacidad(a.capacidad) - eqOrdenCapacidad(b.capacidad));
+            document.getElementById('eq-precios-filas').innerHTML = `
+                <div style="display:grid; grid-template-columns:1.3fr 1fr 1.2fr auto; gap:0.35rem; font-size:0.75rem; font-weight:600; color:var(--gray-600); margin-bottom:0.25rem;">
+                    <span>Modelo</span><span>Capacidad</span><span>Precio</span><span></span></div>` + lista.map(eqPrecioFilaHTML).join('');
+            document.getElementById('eq-precios-modal').classList.add('active');
+        }
+
+        function eqAgregarFilaPrecio() {
+            document.getElementById('eq-precios-filas').insertAdjacentHTML('beforeend', eqPrecioFilaHTML({ modelo: '', capacidad: '128 GB', precio: 0 }));
+        }
+
+        async function eqGuardarPrecios() {
+            if (!eqAdmin || eqGuardando) return;
+            const filas = [...document.querySelectorAll('#eq-precios-filas .eq-precio-fila')].map(f => [
+                eqNormalizarModelo(f.querySelector('.eq-p-modelo').value), f.querySelector('.eq-p-capacidad').value,
+                parsearValor(f.querySelector('.eq-p-precio').value)
+            ]).filter(f => f[0]);
+            if (filas.some(f => !f[2])) { mostrarToast('⚠️ Hay modelos sin precio'); return; }
+            const claves = filas.map(f => `${f[0].toLowerCase()}|${f[1]}`);
+            if (new Set(claves).size !== claves.length) { mostrarToast('⚠️ Hay un modelo y capacidad repetidos'); return; }
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-guardar-precios');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Guardando...';
+            try {
+                const id = eqSheetId || await eqBuscarArchivo() || await eqCrearArchivo();
+                await gapi.client.sheets.spreadsheets.values.clear({ spreadsheetId: id, range: 'Precios!A2:C' });
+                if (filas.length) {
+                    await gapi.client.sheets.spreadsheets.values.update({
+                        spreadsheetId: id, range: 'Precios!A2', valueInputOption: 'RAW', resource: { values: filas }
+                    });
+                }
+                await eqRegistrarMovimientos(id, [['', 'Lista de precios', 'Precios actualizados', `${filas.length} precio(s)`]]);
+                eqCerrarModal('eq-precios-modal');
+                mostrarToast('✅ Lista de precios actualizada');
+                await eqCargar();
+            } catch (e) {
+                console.error('Error guardando precios:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudieron guardar los precios'), 6000);
+            } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
             }
         }
 

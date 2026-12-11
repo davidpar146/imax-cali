@@ -61,6 +61,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario y gastos con categorías y aprobaciones |
+| Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
 
 ### Convenciones de naming ya en uso
 - Selector de prestadores en Remisiones: `prest-chips-list`, `item-prestado-por`, `prestadoresLista` (lista compartida).
@@ -114,6 +115,15 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   (`mantRenderGrupo`, `mantToggleGrupo`, estado en `mantGruposAbiertos`). Cada ítem tiene
   "🔎 Detalle" (`mantVerDetalle` → modal `mant-detalle-modal` con Ingreso / Novedades / Salida y fotos
   vía `mantDetalleCargarFotos`). La consulta solo trae JSON `Mantenimiento-NNNN.json`.
+- **Equipos (inventario de iPhones, `eq…`)**: vive en la hoja de Google `INVENTARIO-EQUIPOS-IMAX`
+  (carpeta principal; se crea sola) con pestañas Equipos (columnas `EQ_COLUMNAS`), Movimientos y
+  Precios. Se escribe siempre con `valueInputOption: 'RAW'` (el IMEI debe quedar como texto) y cada
+  fila se ubica por IMEI (`eqImeisActuales`) antes de actualizar. Estados `EQ_ESTADOS`; los asesores
+  solo ven Disponible y En mantenimiento; el admin (clave + permiso administrador, `eqAutenticar`) ve
+  todo, el costo y edita. La carga del Excel del sistema anterior (`eqImportarExcel`) lo sube
+  convertido a hoja de Google temporal (sin librerías), lo interpreta con `eqParsearEquipo`, agrega
+  solo IMEIs nuevos y omite prestados y no iPhone. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
+  🔴 >30 días. Fase 2 pendiente: descargar ventas y cargar retomas desde Remisiones.
 - **Catálogo de accesorios**: `ACCESORIOS_CATALOGO` / `ACC_CATEGORIAS` (solo lo usa Remisiones).
   Los precios no van en el catálogo; se digitan en cada venta.
   El archivo se busca **por nombre** (`CLAVES-ASESORES…`, el más reciente) en la carpeta principal
