@@ -8287,10 +8287,12 @@
                     });
                     await eqRegistrarMovimientos(id, aAgregar.map(e => [e.imei, eqNombre(e), 'Carga inicial desde Excel', `Estado: ${e.estado}`]));
                 }
+                const corregidos = nuevos.length > aAgregar.length ? await eqCorregirCostosX100(id, nuevos) : 0;
                 const sinCap = aAgregar.filter(e => !e.capacidad).length;
                 document.getElementById('eq-import-resultado').innerHTML = `
                     <p style="font-weight:600; color:var(--success); margin-bottom:0.5rem;">✅ ${aAgregar.length} equipo(s) agregados al inventario</p>
-                    ${nuevos.length - aAgregar.length ? `<p style="font-size:0.85rem; margin-bottom:0.4rem;">↩️ ${nuevos.length - aAgregar.length} ya estaban en el inventario (no se tocaron)</p>` : ''}
+                    ${corregidos ? `<p style="font-weight:600; color:var(--success); margin-bottom:0.4rem;">🛠️ ${corregidos} costo(s) corregido(s): tenían dos ceros de más</p>` : ''}
+                    ${nuevos.length - aAgregar.length ? `<p style="font-size:0.85rem; margin-bottom:0.4rem;">↩️ ${nuevos.length - aAgregar.length} ya estaban en el inventario (${corregidos ? 'no se tocaron, salvo el costo corregido' : 'no se tocaron'})</p>` : ''}
                     ${sinCap ? `<p style="font-size:0.85rem; margin-bottom:0.4rem; color:#b45309;">⚠️ ${sinCap} sin capacidad en el nombre: quedan en el inventario marcados para revisar (✏️ Editar)</p>` : ''}
                     ${omitidos.length ? `<p style="font-size:0.85rem; margin-bottom:0.3rem;">⏭️ ${omitidos.length} omitido(s):</p>
                         <div style="font-size:0.75rem; color:var(--gray-600); max-height:180px; overflow-y:auto; background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
@@ -8374,6 +8376,30 @@
         function eqLimpiarImei(v) { return String(v || '').replace(/\s+/g, ''); }
 
         // Lee la pestaña Equipos y devuelve un Map imei → equipo (con su fila real en la hoja)
+        // Repara los costos que la primera carga del Excel guardó multiplicados por 100 (el Excel traía "500,000.00"
+        // y se leyó antes de existir eqParsearMonto). Solo toca Costo / Costo mantenimiento de un IMEI que ya está en
+        // la hoja cuando su valor es EXACTAMENTE 100 veces el del Excel; el resto de la fila no se modifica.
+        async function eqCorregirCostosX100(id, delExcel) {
+            const excel = new Map(delExcel.map(e => [e.imei, e]));
+            const actuales = await eqLeerFilasEquipos(id);
+            const data = [], movs = [];
+            actuales.forEach((e, imei) => {
+                const x = excel.get(imei);
+                if (!x) return;
+                const k = x.costo > 0 && e.costo === x.costo * 100;
+                const l = x.costoMant > 0 && e.costoMant === x.costoMant * 100;
+                if (!k && !l) return;
+                const det = [];
+                if (k) { data.push({ range: `Equipos!K${e.fila}`, values: [[x.costo]] }); det.push(`Costo ${formatMoney(e.costo)} → ${formatMoney(x.costo)}`); }
+                if (l) { data.push({ range: `Equipos!L${e.fila}`, values: [[x.costoMant]] }); det.push(`Mant. ${formatMoney(e.costoMant)} → ${formatMoney(x.costoMant)}`); }
+                movs.push([imei, eqNombre(e), 'Costo corregido (tenía dos ceros de más)', det.join(' · ')]);
+            });
+            if (!data.length) return 0;
+            await gapi.client.sheets.spreadsheets.values.batchUpdate({ spreadsheetId: id, resource: { valueInputOption: 'RAW', data } });
+            await eqRegistrarMovimientos(id, movs);
+            return movs.length;
+        }
+
         async function eqLeerFilasEquipos(id) {
             const r = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: id, range: 'Equipos!A2:P' });
             const porImei = new Map();
