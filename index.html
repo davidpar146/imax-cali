@@ -4853,6 +4853,7 @@
                 mantConsecutivo++;
                 mantLimpiarFormulario();
                 mostrarToast(`✅ ${docName} guardado en Drive`);
+                await eqRegistrarDesdeMantenimiento(doc, docName, 'ingreso');   // equipo IMAX → En mantenimiento
             } catch (error) {
                 console.error('Error guardando mantenimiento:', error);
                 mostrarToast(mantMensajeError(error), 6000);
@@ -5415,7 +5416,8 @@
                     await subirImagenDrive(capturedPhotos['mantSoporteAnticipo'], `${docName}-Soporte-Anticipo.jpg`, FOLDER_IDS.fotosMantenimientos);
                 }
                 mantCerrarNovedad();
-                mostrarToast(`✅ Novedad guardada — Estado: ${mantNovedadEstado}`);
+                mostrarToast(`✅ Novedad guardada — Estado: ${docOriginal.estado_actual}`);
+                await eqRegistrarDesdeMantenimiento(docOriginal, docName, 'novedad', precioFinal);   // cierre de equipo IMAX
                 setTimeout(() => mantCargarLista(), 800);
             } catch (err) {
                 console.error('Error guardando novedad:', err);
@@ -5890,6 +5892,7 @@
                 garLimpiarFormulario();
                 mostrarToast(`✅ ${docName} guardada y autorizada por ${autorizador}`);
                 mostrarExitoGarantia(doc, docName);
+                await eqRegistrarDesdeGarantia(doc, docName);   // inventario de equipos (no frena la garantía si falla)
             } catch (error) {
                 console.error('Error guardando garantía:', error);
                 mostrarToast('❌ Error al guardar. Revisa consola.');
@@ -8161,6 +8164,121 @@
                 console.error('Error devolviendo equipos al inventario por anulación:', e);
                 mostrarToast(eqMensajeError(e, 'La remisión se anuló, pero no se pudo actualizar el inventario de equipos'), 8000);
             }
+        }
+
+        // ----- Fase 3: Mantenimientos y Garantías también mueven el inventario -----
+        // Lee la hoja, deja que `procesar(porImei, hoy)` llene cambios / nuevos / movimientos y los escribe.
+        // Nunca lanza error: la operación del módulo ya quedó guardada, solo se avisa.
+        async function eqActualizarInventario(usuario, avisoError, procesar) {
+            try {
+                const id = await eqBuscarArchivo();
+                if (!id) return;   // todavía no se ha creado el inventario
+                const porImei = await eqLeerFilasEquipos(id);
+                const lote = { cambios: [], nuevos: [], movs: [] };
+                procesar(porImei, eqHoy(), lote);
+                if (!lote.movs.length) return;
+                await eqEscribirFilas(id, lote.cambios, lote.nuevos);
+                await eqRegistrarMovimientos(id, lote.movs, usuario || '');
+                eqCargadoEn = 0;
+            } catch (e) {
+                console.error('Error actualizando el inventario de equipos:', e);
+                mostrarToast(eqMensajeError(e, avisoError), 8000);
+            }
+        }
+        function eqAgregarNota(e, nota) { return [e.notas, nota].filter(Boolean).join(' | '); }
+
+        // Mantenimiento de un equipo de IMAX (los de clientes no tocan el inventario).
+        // Ingreso → En mantenimiento · Cierre "Entregado" → Disponible · Cierre "No reparado" → Por revisar.
+        // El precio final del cierre se suma al costo de mantenimiento del equipo.
+        async function eqRegistrarDesdeMantenimiento(doc, docName, momento, precioFinal = 0) {
+            if (!doc || doc.origen !== 'imax') return;
+            const imei = eqLimpiarImei(doc.equipo?.imei);
+            if (!imei) return;
+            const cierre = ESTADOS_CON_CIERRE.includes(doc.estado_actual);
+            if (momento === 'novedad' && !cierre) return;   // novedades intermedias no cambian el inventario
+            const usuario = doc.asesor_responsable || mantAsesorActual || '';
+            await eqActualizarInventario(usuario, 'El mantenimiento se guardó, pero no se pudo actualizar el inventario de equipos', (porImei, hoy, lote) => {
+                const e = porImei.get(imei);
+                if (!e) {
+                    lote.movs.push([imei, doc.equipo?.descripcion || '', cierre ? 'Mantenimiento cerrado (no estaba en el inventario)'
+                        : 'Enviado a mantenimiento (no estaba en el inventario)', docName]);
+                    return;
+                }
+                const antes = e.estado;
+                const fuera = ['Vendido', 'De baja'].includes(antes);   // no se "revive" un equipo vendido o dado de baja
+                if (!cierre) {
+                    if (!fuera) Object.assign(e, { estado: 'En mantenimiento', fechaMov: hoy, ultimoMov: `En mantenimiento (${docName})` });
+                    else e.notas = eqAgregarNota(e, `⚠️ ${docName} como equipo IMAX: verificar (figura ${antes})`);
+                    lote.cambios.push(e);
+                    lote.movs.push([imei, eqNombre(e), 'Enviado a mantenimiento',
+                        `${docName} · ${doc.falla_reportada || ''}${antes !== 'En mantenimiento' ? ` · estaba ${antes}` : ''}`]);
+                    return;
+                }
+                const reparado = doc.estado_actual === 'entregado';
+                if (precioFinal > 0) e.costoMant = (e.costoMant || 0) + precioFinal;
+                Object.assign(e, { fechaMov: hoy, ultimoMov: `${reparado ? 'Sale de mantenimiento' : 'No reparado'} (${docName})` });
+                if (antes === 'En mantenimiento') e.estado = reparado ? 'Disponible' : 'Por revisar';
+                if (!reparado) e.notas = eqAgregarNota(e, `No reparado en ${docName}`);
+                lote.cambios.push(e);
+                lote.movs.push([imei, eqNombre(e), reparado ? 'Sale de mantenimiento' : 'Mantenimiento no reparado',
+                    `${docName}${precioFinal > 0 ? ` · costo ${formatMoney(precioFinal)}` : ''}${antes !== e.estado ? ` · ${antes} → ${e.estado}` : ''}`]);
+            });
+        }
+
+        // Cambio por garantía. Equipo que SALE (propio) → Vendido. Equipo que ENTRA según su destino:
+        // Inventario → Por revisar (si no estaba y es iPhone, se agrega con costo = valor reconocido);
+        // Proveedor / Pérdida → De baja. Los prestados que salen no se tocan (van a Pagar Prestadores).
+        async function eqRegistrarDesdeGarantia(doc, docName) {
+            if (!doc) return;
+            const entra = doc.equipo_que_entra || {}, sale = doc.equipo_que_sale || {};
+            const imeiEntra = eqLimpiarImei(entra.imei);
+            const imeiSale = sale.estado === 'prestado' ? '' : eqLimpiarImei(sale.imei);
+            if (!imeiEntra && !imeiSale) return;
+            const usuario = doc.autorizacion?.autorizado_por || '';
+            const motivo = doc.motivo?.descripcion || doc.motivo?.tipo || '';
+            await eqActualizarInventario(usuario, 'La garantía se guardó, pero no se pudo actualizar el inventario de equipos', (porImei, hoy, lote) => {
+                const anotar = e => { if (e.fila && !lote.cambios.includes(e)) lote.cambios.push(e); };
+                if (imeiEntra) {
+                    const destino = entra.destino || 'inventario';
+                    const e = porImei.get(imeiEntra);
+                    if (e) {
+                        const antes = e.estado;
+                        if (destino === 'inventario') {
+                            Object.assign(e, { estado: 'Por revisar', fechaIngreso: hoy, fechaMov: hoy, ultimoMov: `Devuelto en garantía (${docName})`,
+                                precioVenta: 0, remision: '', notas: eqAgregarNota(e, `Garantía ${docName}: ${motivo}`) });
+                        } else {
+                            Object.assign(e, { estado: 'De baja', fechaMov: hoy, ultimoMov: `Garantía ${docName}: ${destino === 'proveedor' ? 'devuelto al proveedor' : 'pérdida'}`,
+                                notas: eqAgregarNota(e, `${destino === 'proveedor' ? 'Devuelto al proveedor' : 'Pérdida'} por garantía ${docName}`) });
+                        }
+                        anotar(e);
+                        lote.movs.push([imeiEntra, eqNombre(e), 'Entra por garantía', `${docName} · destino ${destino} · estaba ${antes}`]);
+                    } else if (destino === 'inventario' && eqParsearEquipo(entra.descripcion).esIphone) {
+                        const p = eqParsearEquipo(entra.descripcion);
+                        const nuevo = { imei: imeiEntra, modelo: p.modelo || '', capacidad: p.capacidad || '', color: p.color || '', condicion: 'Usado',
+                            bateria: '', estado: 'Por revisar', fechaIngreso: hoy, fechaMov: hoy, ultimoMov: `Devuelto en garantía (${docName})`,
+                            costo: entra.precio || 0, costoMant: 0, precioVenta: 0, remision: '', original: entra.descripcion || '',
+                            notas: [`Garantía ${docName}: ${motivo}`, p.ok && p.modelo ? '' : '⚠️ Revisar modelo / capacidad'].filter(Boolean).join(' · ') };
+                        porImei.set(imeiEntra, nuevo);
+                        lote.nuevos.push(nuevo);
+                        lote.movs.push([imeiEntra, eqNombre(nuevo), 'Entra por garantía', `${docName} · costo ${formatMoney(entra.precio || 0)}`]);
+                    } else {
+                        lote.movs.push([imeiEntra, entra.descripcion || '', 'Entra por garantía (no estaba en el inventario)', `${docName} · destino ${destino}`]);
+                    }
+                }
+                if (imeiSale) {
+                    const e = porImei.get(imeiSale);
+                    const detalle = `${docName} · cambio de Remision-${doc.remision_original || '?'} · ${formatMoney(sale.precio || 0)}`;
+                    if (!e) {
+                        lote.movs.push([imeiSale, sale.descripcion || '', 'Salida por garantía (no estaba en el inventario)', detalle]);
+                    } else {
+                        const antes = e.estado;
+                        Object.assign(e, { estado: 'Vendido', fechaMov: hoy, ultimoMov: `Entregado en garantía (${docName})`,
+                            precioVenta: sale.precio || 0, remision: docName });
+                        anotar(e);
+                        lote.movs.push([imeiSale, eqNombre(e), 'Salida por garantía', detalle + (antes !== 'Disponible' ? ` · estaba ${antes}` : '')]);
+                    }
+                }
+            });
         }
 
         // Aviso debajo del IMEI en Remisiones: qué equipo es y si está disponible (solo avisa, no bloquea)

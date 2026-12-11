@@ -134,6 +134,15 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `eqRemisionImeiCambio()` muestra el aviso `eq-rem-imei-info` (equipo, estado, precio de lista; sin costo) y
   autocompleta la descripción vacía si está Disponible; el escáner/OCR disparan el evento `input` para lo mismo.
   Movimientos guarda como usuario al asesor de la remisión.
+- **Equipos ← Mantenimientos y Garantías (Fase 3)**: todo pasa por `eqActualizarInventario()` (lee la hoja,
+  escribe en RAW, nunca lanza error: solo avisa). `eqRegistrarDesdeMantenimiento()` solo actúa con
+  `origen: 'imax'`: al ingresar → En mantenimiento; al cerrar con novedad `entregado` → Disponible y
+  `no_reparado` → Por revisar (solo si estaba En mantenimiento); el precio final del cierre se suma a
+  Costo mantenimiento. Novedades intermedias no cambian nada. Un equipo Vendido / De baja no se revive (solo nota).
+  `eqRegistrarDesdeGarantia()` (tras `mostrarExitoGarantia`): el equipo que SALE propio → Vendido (remisión =
+  `Garantia-…`); el prestado no se toca. El que ENTRA según `destino`: inventario → Por revisar (conserva su
+  costo; si no estaba y es iPhone se agrega con costo = precio reconocido), proveedor / pérdida → De baja.
+  Usuario en Movimientos: asesor del mantenimiento / quien autorizó la garantía.
 - **Catálogo de accesorios**: `ACCESORIOS_CATALOGO` / `ACC_CATEGORIAS` (solo lo usa Remisiones).
   Los precios no van en el catálogo; se digitan en cada venta.
   El archivo se busca **por nombre** (`CLAVES-ASESORES…`, el más reciente) en la carpeta principal
