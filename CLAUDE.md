@@ -123,7 +123,10 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   todo, el costo y edita. La carga del Excel del sistema anterior (`eqImportarExcel`) lo sube
   convertido a hoja de Google temporal (sin librerías), lo interpreta con `eqParsearEquipo`, agrega
   solo IMEIs nuevos y omite prestados y no iPhone. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
-  🔴 >30 días. La carga de Excel es solo el punto de partida y nunca sobreescribe.
+  🔴 >30 días. La carga de Excel es solo el punto de partida y nunca sobreescribe. Única excepción:
+  `eqCorregirCostosX100()` repara Costo / Costo mantenimiento de un IMEI ya cargado cuando el valor de la hoja es
+  exactamente 100 veces el del Excel (error de la primera carga, que leyó "500,000.00" como 50.000.000); los montos
+  se leen siempre con `eqParsearMonto()`, nunca con `parsearValor()`. Deja un movimiento "Costo corregido".
 - **Equipos — vista en cajas**: `eqRender()` arma secciones por generación (`eqGeneracion`, `eqRenderGeneracion`)
   con una caja por modelo + capacidad (`eqRenderGrupo`, clave `eqClaveCaja` = `"modelo|capacidad"`): unidades,
   precio de lista, colores (`eqHtmlColores`) y franja de rotación 🟢🟡🔴. Al tocarla se abre debajo de su fila un
