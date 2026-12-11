@@ -669,6 +669,186 @@
             background: var(--gray-400) !important;
             position: relative;
         }
+        /* ===== Equipos: vista en cajas por generación y capacidad (todo con prefijo eq-) =====
+           Nota: --gray-400/--gray-500 no están en :root, por eso llevan valor de respaldo. */
+
+        /* Chips de estado (filtros) */
+        .eq-filtro {
+            display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px;
+            padding: 0.3rem 0.8rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+            cursor: pointer; background: white; color: var(--gray-700); border: 1.5px solid var(--gray-200);
+            font-family: inherit; -webkit-tap-highlight-color: transparent;
+        }
+        .eq-filtro span {
+            font-size: 0.72rem; font-weight: 700; background: var(--gray-100); color: var(--gray-700); font-variant-numeric: tabular-nums;
+            border-radius: 999px; padding: 0.05rem 0.4rem;
+        }
+        .eq-filtro.eq-filtro-activo { background: var(--primary); border-color: var(--primary); color: white; }
+        .eq-filtro.eq-filtro-activo span { background: rgba(255,255,255,0.25); color: white; }
+
+        .eq-leyenda { font-size: 0.75rem; color: var(--gray-600); margin: 0 0.1rem 0.3rem; line-height: 1.45; }
+        .eq-leyenda b { color: var(--gray-700); }
+        .eq-busqueda-info {
+            font-size: 0.8rem; color: var(--gray-700); background: #eff6ff; border: 1px solid #dbeafe;
+            border-radius: 10px; padding: 0.5rem 0.7rem; margin: 0.6rem 0 0;
+        }
+
+        /* Sección por generación */
+        .eq-gen { margin-top: 1.1rem; }
+        .eq-gen-cab {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+            margin: 0 0.1rem 0.55rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--gray-200);
+        }
+        .eq-gen-titulo { font-size: 1.05rem; font-weight: 800; color: var(--gray-800); letter-spacing: -0.01em; margin: 0; }
+        .eq-gen-meta { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; font-weight: 600; color: var(--gray-600); white-space: nowrap; }
+        .eq-gen-total { background: white; border: 1px solid var(--gray-200); border-radius: 999px; padding: 0.1rem 0.55rem; }
+        .eq-gen-rojo { color: #b91c1c; }
+
+        /* Rejilla de cajas: el panel de detalle ocupa toda la fila (grid-column 1 / -1) y, con
+           "dense", las cajas siguientes de la misma fila suben a llenarla: el panel queda justo
+           debajo de la fila de la caja tocada, sin calcular columnas en JS. */
+        .eq-cajas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; grid-auto-flow: row dense; }
+        @media (min-width: 600px)  { .eq-cajas { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (min-width: 820px)  { .eq-cajas { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+        @media (min-width: 1040px) { .eq-cajas { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+        @media (min-width: 1320px) { .eq-cajas { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+
+        /* Caja = modelo + capacidad */
+        .eq-caja {
+            position: relative;
+            display: flex; flex-direction: column; gap: 0.45rem; width: 100%; min-width: 0; margin: 0;
+            text-align: left; font: inherit; color: inherit; background: white; cursor: pointer;
+            border: 1.5px solid var(--gray-200); border-radius: 14px; padding: 0.7rem 0.75rem 0.8rem;
+            box-shadow: 0 1px 2px rgba(16,24,40,0.06);
+            transition: border-color 0.15s, box-shadow 0.15s, transform 0.1s, background 0.15s;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .eq-caja:hover { border-color: #93c5fd; box-shadow: 0 4px 14px rgba(37,99,235,0.10); }
+        .eq-caja:active { transform: scale(0.98); }
+        .eq-caja:focus-visible { outline: 3px solid rgba(37,99,235,0.35); outline-offset: 2px; }
+        .eq-caja.eq-caja-abierta { border-color: var(--primary); background: #eff6ff; box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
+        /* Flechita que une la caja abierta con su panel */
+        .eq-caja.eq-con-flecha::after {
+            content: ''; position: absolute; left: 50%; bottom: -0.62rem; transform: translateX(-50%);
+            border-left: 0.5rem solid transparent; border-right: 0.5rem solid transparent;
+            border-top: 0.5rem solid var(--primary);
+        }
+        /* Franja de rotación al pie de la caja: 🟢 hasta 15 días · 🟡 16–30 · 🔴 más de 30 (proporcional) */
+        .eq-caja-rot {
+            position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.3rem; height: 4px;
+            display: flex; gap: 2px; border-radius: 3px; overflow: hidden;
+        }
+        .eq-caja-rot span { display: block; height: 100%; min-width: 4px; }
+        .eq-rot-v { background: #22c55e; }
+        .eq-rot-a { background: #eab308; }
+        .eq-rot-r { background: #ef4444; }
+
+        .eq-caja-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.35rem; }
+        .eq-caja-nombre { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; min-width: 0; }
+        .eq-caja-modelo { display: block; font-weight: 700; font-size: 0.95rem; line-height: 1.15; color: var(--gray-800); }
+        .eq-caja-cap {
+            display: inline-block; font-size: 0.74rem; font-weight: 700; color: var(--primary-dark);
+            background: #dbeafe; border-radius: 6px; padding: 0.12rem 0.45rem; white-space: nowrap;
+        }
+        .eq-caja-cap.eq-caja-cap-falta { background: #fef3c7; color: #92400e; }
+        .eq-caja-num { display: block; text-align: right; line-height: 1; flex-shrink: 0; }
+        .eq-caja-num b { display: block; font-size: 1.7rem; font-weight: 800; color: var(--primary); letter-spacing: -0.02em; }
+        .eq-caja-num small { display: block; margin-top: 0.15rem; line-height: 1; font-size: 0.6rem; font-weight: 700; color: var(--gray-500, #6b7280); text-transform: uppercase; letter-spacing: 0.05em; }
+
+        .eq-caja-precio { display: flex; justify-content: space-between; align-items: center; gap: 0.3rem; font-weight: 700; font-size: 0.88rem; color: var(--gray-800); }
+        .eq-caja-precio .eq-sin-precio { font-weight: 500; font-size: 0.72rem; color: var(--gray-500, #6b7280); }
+        .eq-caja-flecha {
+            display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0;
+            border-radius: 50%; background: var(--gray-100); color: var(--gray-600); font-size: 0.65rem; transition: transform 0.2s;
+        }
+        .eq-caja-abierta .eq-caja-flecha { transform: rotate(180deg); background: var(--primary); color: white; }
+
+        /* Colores (puntos) */
+        .eq-colores { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; font-size: 0.72rem; color: var(--gray-700); }
+        .eq-color { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
+        .eq-color em { font-style: normal; font-weight: 700; color: var(--gray-500, #6b7280); }
+        .eq-color-mas { color: var(--gray-500, #6b7280); font-weight: 600; }
+        .eq-punto {
+            display: inline-block; width: 0.62rem; height: 0.62rem; border-radius: 50%; flex-shrink: 0;
+            background: var(--c, #9ca3af); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.2);
+        }
+        .eq-punto.eq-punto-x { background: repeating-linear-gradient(45deg, #e5e7eb 0 2px, #9ca3af 2px 3px); }
+
+        /* Pie de la caja: rotación y estados */
+        .eq-caja-pie { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: auto; }
+        .eq-mini { display: inline-block; font-size: 0.66rem; font-weight: 700; border-radius: 999px; padding: 0.12rem 0.45rem; white-space: nowrap; }
+        .eq-mini-alerta { background: #fee2e2; color: #b91c1c; }
+
+        /* Panel de detalle (debajo de la fila de la caja) */
+        .eq-panel {
+            grid-column: 1 / -1; min-width: 0; background: white; border-radius: 14px; overflow: hidden;
+            border: 1.5px solid var(--primary); box-shadow: 0 10px 28px rgba(37,99,235,0.14);
+        }
+        .eq-panel-anim { animation: eqPanelEntra 0.18s ease-out; }   /* solo al abrir, no en cada eqRender */
+        @keyframes eqPanelEntra { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+        .eq-panel-cab {
+            display: flex; justify-content: space-between; align-items: flex-start; gap: 0.6rem;
+            padding: 0.8rem 0.85rem 0.55rem; background: linear-gradient(180deg, #eff6ff, white);
+        }
+        .eq-panel-titulo { font-weight: 800; font-size: 1rem; color: var(--gray-800); }
+        .eq-panel-sub { font-size: 0.78rem; color: var(--gray-600); margin-top: 0.15rem; line-height: 1.45; }
+        .eq-panel-sub b { color: var(--gray-800); }
+        .eq-panel-cerrar {
+            flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; border: none; cursor: pointer;
+            background: var(--gray-100); color: var(--gray-700); font-size: 1rem; font-family: inherit;
+        }
+        .eq-panel-colores { padding: 0 0.85rem 0.65rem; border-bottom: 1px solid var(--gray-100); }
+        .eq-panel-lista { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.45rem; padding: 0.6rem; }
+        @media (min-width: 820px) { .eq-panel-lista { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); } }
+
+        /* Una unidad (IMEI): fila 1 color + estado · fila 2 IMEI (+ Editar) · luego el resto a todo el ancho */
+        .eq-unidad {
+            display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.5rem; row-gap: 0.15rem; min-width: 0;
+            grid-template-areas: "l1 estado" "imei imei" "resto resto";
+            padding: 0.6rem 0.7rem; background: var(--gray-50); border: 1px solid var(--gray-100); border-radius: 10px;
+            align-content: start;
+        }
+        .eq-unidad.eq-u-admin { grid-template-areas: "l1 estado" "imei editar" "resto resto"; }
+        .eq-u-l1 { grid-area: l1; display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; font-size: 0.88rem; min-width: 0; }
+        .eq-u-l1 .eq-punto { width: 0.75rem; height: 0.75rem; }
+        .eq-u-meta { font-size: 0.78rem; color: var(--gray-600); }
+        .eq-u-nuevo { color: #1d4ed8; font-weight: 600; }
+        .eq-estado { grid-area: estado; justify-self: end; align-self: start; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 0.12rem 0.5rem; white-space: nowrap; }
+        .eq-u-imei { grid-area: imei; align-self: center; min-width: 0; font-size: 0.74rem; color: var(--gray-600); display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.45rem; }
+        .eq-u-imei > span:first-child { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; color: var(--gray-700); }
+        .eq-u-bat { background: white; border: 1px solid var(--gray-200); border-radius: 999px; padding: 0 0.4rem; font-size: 0.7rem; }
+        .eq-u-resto { grid-area: resto; display: flex; flex-direction: column; gap: 0.12rem; min-width: 0; }
+        .eq-u-tiempo { font-size: 0.73rem; color: var(--gray-600); }
+        .eq-u-tiempo b { font-weight: 700; }
+        .eq-u-verde { color: #166534; }
+        .eq-u-amarillo { color: #854d0e; }
+        .eq-u-rojo { color: #b91c1c; }
+        /* Solo administrador: costo y margen en dos celdas */
+        .eq-u-costo {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.2rem 0 0.1rem;
+            background: white; border: 1px dashed var(--gray-300); border-radius: 8px; padding: 0.35rem 0.5rem;
+            font-variant-numeric: tabular-nums;
+        }
+        .eq-u-costo > div { min-width: 0; }
+        .eq-u-costo span { display: block; font-size: 0.62rem; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; }
+        .eq-u-costo b { display: block; font-size: 0.85rem; color: var(--gray-800); }
+        .eq-u-costo small { display: block; font-size: 0.68rem; color: var(--gray-600); }
+        .eq-margen-pos { color: #15803d !important; }
+        .eq-margen-neg { color: #b91c1c !important; }
+        .eq-u-nota { font-size: 0.73rem; color: var(--gray-600); }
+        .eq-u-editar {
+            grid-area: editar; justify-self: end; align-self: center;
+            border: 1.5px solid var(--gray-200); background: white; border-radius: 8px; min-height: 40px;
+            padding: 0 0.8rem; cursor: pointer; font-size: 0.82rem; font-weight: 700; color: var(--gray-700); font-family: inherit;
+        }
+        .eq-u-editar:hover { border-color: var(--primary); color: var(--primary); }
+
+        /* "▲ Cerrar" al final de paneles largos */
+        .eq-panel-pie { padding: 0 0.6rem 0.6rem; }
+        .eq-panel-pie button {
+            width: 100%; min-height: 44px; border: none; border-radius: 10px; cursor: pointer; font-family: inherit;
+            background: var(--gray-100); color: var(--gray-700); font-weight: 700; font-size: 0.85rem;
+        }
     </style>
 </head>
 <body>
@@ -7632,6 +7812,51 @@
         // ----- Vista -----
         function eqEstadosPermitidos() { return eqAdmin ? EQ_ESTADOS : EQ_ESTADOS_ASESOR; }
 
+        // ===== Vista en cajas por generación y capacidad =====
+        // Secciones por generación (iPhone 13, 14, 15…) y dentro una rejilla de cajas, una por
+        // modelo + capacidad ("14 Pro Max · 256 GB"), que es lo que se vende y se cotiza. Al tocar una caja
+        // se abre, justo debajo de su fila, un panel con sus equipos. eqGruposAbiertos guarda claves
+        // "modelo|capacidad" (eqClaveCaja). Los botones llevan la clave / IMEI en data-* (nada de comillas en onclick).
+
+        // Muestra de color aproximada (nombre sin tildes, en minúscula). Un color desconocido sale rayado.
+        const EQ_COLOR_MUESTRA = {
+            'negro': '#1f2937', 'grafito': '#4b5563', 'gris': '#9ca3af', 'azul': '#2563eb', 'azul oscuro': '#1e3a8a',
+            'ultramar': '#3949ab', 'celeste': '#7dd3fc', 'glaciar': '#cde3ea', 'blanco': '#ffffff', 'plateado': '#d9dde2',
+            'plata': '#d9dde2', 'natural': '#cfc8bc', 'titanio': '#a8a29e', 'desierto': '#cfa983', 'dorado': '#e5c27a',
+            'amarillo': '#fde047', 'naranja': '#f97316', 'rojo': '#dc2626', 'borgona': '#7f1d2d', 'rosado': '#f9a8d4',
+            'rosa': '#f9a8d4', 'morado': '#a78bfa', 'lila': '#d8b4fe', 'lavanda': '#c4b5fd', 'verde': '#5f8a6e'
+        };
+        const EQ_ESTADO_CORTO = { 'Disponible': 'disp.', 'En mantenimiento': 'mant.', 'Por revisar': 'por revisar',
+            'Vendido': 'vend.', 'De baja': 'de baja', 'En consignación': 'consig.' };
+        const EQ_AUTOABRIR = 4;        // al buscar: si quedan hasta 4 cajas, se muestran abiertas
+        let eqVistaFirma = null;       // búsqueda|filtro|modo de la última vista (para saber cuándo cambió)
+        let eqVistaBusqueda = '';
+
+        function eqColorMuestra(color) {
+            const n = String(color || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+            return EQ_COLOR_MUESTRA[n] || EQ_COLOR_MUESTRA[n.split(/\s+/)[0]] || '';
+        }
+        function eqPuntoColor(color) {
+            const hex = eqColorMuestra(color);
+            return hex ? `<i class="eq-punto" style="--c:${hex};"></i>` : '<i class="eq-punto eq-punto-x"></i>';
+        }
+        // Puntos de color con cantidad; max = cuántos mostrar antes de "+N más"
+        function eqHtmlColores(items, max) {
+            const c = {};
+            items.forEach(e => { const k = e.color || 'Sin color'; c[k] = (c[k] || 0) + 1; });
+            const lista = Object.entries(c).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+            const varios = items.length > 1;
+            const html = lista.slice(0, max).map(([col, n]) =>
+                `<span class="eq-color">${eqPuntoColor(col === 'Sin color' ? '' : col)}${mantEsc(col)}${varios ? ` <em>${n}</em>` : ''}</span>`).join('');
+            const resto = lista.length - max;
+            return html + (resto > 0 ? `<span class="eq-color eq-color-mas">+${resto} más</span>` : '');
+        }
+        function eqGeneracion(modelo) {
+            const m = String(modelo || '').match(/^(\d+)/);
+            return m ? m[1] : (modelo ? String(modelo) : 'Sin clasificar');
+        }
+        function eqClaveCaja(e) { return `${e.modelo || ''}|${e.capacidad || ''}`; }
+
         function eqRender() {
             const cont = document.getElementById('eq-contenido');
             if (!cont || !eqCargado) return;
@@ -7641,9 +7866,7 @@
             const base = eqEquipos.filter(e => eqAdmin || permitidos.includes(e.estado));
             const cuenta = est => est === 'Todos' ? base.length : base.filter(e => e.estado === est).length;
             document.getElementById('eq-filtros').innerHTML = filtros.map(f => `
-                <button type="button" onclick="eqSetFiltro('${f}')" style="padding:0.35rem 0.7rem; border-radius:16px; font-size:0.78rem; font-weight:600; cursor:pointer;
-                    ${eqFiltro === f ? 'background:var(--primary); color:white; border:2px solid var(--primary);' : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200);'}">
-                    ${f === 'Todos' ? 'Todos' : f} (${cuenta(f)})</button>`).join('');
+                <button type="button" class="eq-filtro${eqFiltro === f ? ' eq-filtro-activo' : ''}" onclick="eqSetFiltro('${f}')">${f} <span>${cuenta(f)}</span></button>`).join('');
 
             if (!eqEquipos.length) {
                 cont.innerHTML = `<div class="card" style="text-align:center; padding:1.5rem;">
@@ -7654,7 +7877,7 @@
                 return;
             }
 
-            // Tarjetas resumen
+            // Tarjetas resumen (sin cambios)
             const enStock = base.filter(e => e.estado === 'Disponible');
             const viejos = enStock.filter(e => (eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO).length;
             const tile = (titulo, valor, grad, filtro) => `
@@ -7671,53 +7894,124 @@
                     tile('💰 Costo en stock', formatMoney(valor), '#1e40af,#1d4ed8', null);
             }
 
-            // Lista filtrada y agrupada por modelo
+            // Lista filtrada → cajas (modelo + capacidad) → secciones por generación
             const q = (document.getElementById('eq-buscar').value || '').toLowerCase().trim();
             const lista = base
                 .filter(e => eqFiltro === 'Todos' || e.estado === eqFiltro)
                 .filter(e => !q || [e.imei, 'iphone ' + e.modelo, e.capacidad, e.color, e.original, e.notas].join(' ').toLowerCase().includes(q));
-            const grupos = {};
-            lista.forEach(e => { const k = e.modelo || 'Sin clasificar'; (grupos[k] = grupos[k] || []).push(e); });
-            const claves = Object.keys(grupos).sort((a, b) => eqOrdenModelo(a) - eqOrdenModelo(b));
-            if (q || claves.length === 1) claves.forEach(k => eqGruposAbiertos.add(k));   // al buscar, mostrar resultados abiertos
+            const cajas = {};
+            lista.forEach(e => {
+                const k = eqClaveCaja(e);
+                (cajas[k] = cajas[k] || { clave: k, modelo: e.modelo || '', capacidad: e.capacidad || '', items: [] }).items.push(e);
+            });
+            const orden = Object.values(cajas).sort((a, b) => eqOrdenModelo(a.modelo || '~') - eqOrdenModelo(b.modelo || '~')
+                || a.modelo.localeCompare(b.modelo) || eqOrdenCapacidad(a.capacidad) - eqOrdenCapacidad(b.capacidad));
+            const gens = [];
+            orden.forEach(c => {
+                const g = eqGeneracion(c.modelo);
+                let sec = gens.find(s => s.gen === g);
+                if (!sec) gens.push(sec = { gen: g, cajas: [] });
+                sec.cajas.push(c);
+            });
+            gens.sort((a, b) => (a.gen === 'Sin clasificar') - (b.gen === 'Sin clasificar'));
+
+            // Qué cajas se ven abiertas. Solo se decide de nuevo cuando cambia la búsqueda, el filtro o el modo;
+            // así un eqRender() por otra causa (recarga tras editar, etc.) respeta lo que la persona abrió o cerró.
+            const firma = `${q}|${eqFiltro}|${eqAdmin ? 1 : 0}`;
+            if (firma !== eqVistaFirma) {
+                if (q || eqVistaBusqueda) eqGruposAbiertos.clear();                 // empezar, cambiar o borrar la búsqueda
+                if (q && orden.length <= EQ_AUTOABRIR) orden.forEach(c => eqGruposAbiertos.add(c.clave));
+                else if (orden.length === 1) { eqGruposAbiertos.clear(); eqGruposAbiertos.add(orden[0].clave); }
+                eqVistaFirma = firma; eqVistaBusqueda = q;
+            }
+            const conFlecha = orden.filter(c => eqGruposAbiertos.has(c.clave)).length === 1;
+
+            const infoBusqueda = q ? `<div class="eq-busqueda-info">🔎 ${lista.length} ${lista.length === 1 ? 'equipo' : 'equipos'} en ${orden.length} ${orden.length === 1 ? 'caja' : 'cajas'} para “${mantEsc(q)}”${
+                orden.length > EQ_AUTOABRIR ? ' · toca una caja para ver los equipos' : ''}</div>` : '';
 
             cont.innerHTML = `
                 <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:0.5rem; margin-bottom:1rem;">${tiles}</div>
-                <div style="font-size:0.75rem; color:var(--gray-500); margin:0 0 0.5rem;">
-                    Rotación: 🟢 hasta ${EQ_DIAS_VERDE} días · 🟡 ${EQ_DIAS_VERDE + 1}–${EQ_DIAS_AMARILLO} días · 🔴 más de ${EQ_DIAS_AMARILLO} días en inventario
-                </div>
-                ${claves.length ? claves.map(k => eqRenderGrupo(k, grupos[k])).join('')
-                    : '<div class="card"><p style="text-align:center; color:var(--gray-500); margin:0;">Sin equipos con este filtro</p></div>'}`;
+                <div class="eq-leyenda"><b>Rotación:</b> 🟢 hasta ${EQ_DIAS_VERDE} días · 🟡 ${EQ_DIAS_VERDE + 1}–${EQ_DIAS_AMARILLO} días · 🔴 más de ${EQ_DIAS_AMARILLO} días en inventario.
+                    Toca una caja para ver sus equipos.</div>
+                ${infoBusqueda}
+                ${gens.length ? gens.map(s => eqRenderGeneracion(s, conFlecha)).join('')
+                    : '<div class="card" style="margin-top:0.8rem;"><p style="text-align:center; color:var(--gray-600); margin:0;">Sin equipos con este filtro</p></div>'}`;
         }
 
-        function eqRenderGrupo(modelo, items) {
-            const abierto = eqGruposAbiertos.has(modelo);
-            const porCap = {};
-            items.forEach(e => { const c = e.capacidad || 'Sin capacidad'; porCap[c] = (porCap[c] || 0) + 1; });
-            const caps = Object.keys(porCap).sort((a, b) => eqOrdenCapacidad(a) - eqOrdenCapacidad(b));
-            const chips = caps.map(c => {
-                const precio = eqPrecioDe(modelo, c);
-                return `<span style="display:inline-block; background:var(--gray-100); border-radius:12px; padding:0.15rem 0.55rem; margin:0.15rem 0.25rem 0 0; font-size:0.75rem;">
-                    <strong>${c}</strong> ×${porCap[c]}${precio ? ' · ' + formatMoney(precio) : ''}</span>`;
-            }).join('');
-            const rojos = items.filter(e => EQ_ESTADOS_STOCK.includes(e.estado) && (eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO).length;
-            const ordenados = items.slice().sort((a, b) => eqOrdenCapacidad(a.capacidad) - eqOrdenCapacidad(b.capacidad)
-                || (eqDias(b.fechaIngreso) ?? 0) - (eqDias(a.fechaIngreso) ?? 0));
+        function eqRenderGeneracion(sec, conFlecha) {
+            const total = sec.cajas.reduce((s, c) => s + c.items.length, 0);
+            const rojos = sec.cajas.reduce((s, c) => s + c.items.filter(e => EQ_ESTADOS_STOCK.includes(e.estado) && (eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO).length, 0);
+            const titulo = sec.gen === 'Sin clasificar' ? '⚠️ Sin clasificar' : 'iPhone ' + mantEsc(sec.gen);
             return `
-                <div class="card" style="border-left:4px solid var(--primary); margin-bottom:0.6rem; padding:0.85rem 1rem;">
-                    <div onclick="eqToggleGrupo(this, '${mantEsc(modelo)}')" style="cursor:pointer;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem;">
-                            <div style="font-weight:700; font-size:1rem;">${modelo === 'Sin clasificar' ? '⚠️ Sin clasificar' : 'iPhone ' + mantEsc(modelo)}</div>
-                            <div style="display:flex; align-items:center; gap:0.5rem;">
-                                ${rojos ? `<span style="font-size:0.75rem; color:#dc2626; font-weight:600;">🔴 ${rojos}</span>` : ''}
-                                <span style="font-weight:700; font-size:1.1rem; color:var(--primary);">${items.length}</span>
-                                <span class="eq-flecha" style="color:var(--gray-500); font-size:0.8rem;">${abierto ? '▲' : '▼'}</span>
-                            </div>
-                        </div>
-                        <div>${chips}</div>
+                <section class="eq-gen">
+                    <div class="eq-gen-cab">
+                        <h3 class="eq-gen-titulo">${titulo}</h3>
+                        <span class="eq-gen-meta">${rojos ? `<span class="eq-gen-rojo">🔴 ${rojos}</span>` : ''}<span class="eq-gen-total">${total} ${total === 1 ? 'equipo' : 'equipos'}</span></span>
                     </div>
-                    <div style="display:${abierto ? 'block' : 'none'}; margin-top:0.7rem;">${ordenados.map(eqRenderEquipo).join('')}</div>
+                    <div class="eq-cajas">${sec.cajas.map(c => eqRenderGrupo(c, conFlecha)).join('')}</div>
+                </section>`;
+        }
+
+        // Una caja (modelo + capacidad) y, si está abierta, su panel justo después: la rejilla "dense" deja el
+        // panel (ancho completo) debajo de la fila de la caja.
+        function eqRenderGrupo(c, conFlecha) {
+            const abierta = eqGruposAbiertos.has(c.clave);
+            const n = c.items.length;
+            const precio = c.modelo && c.capacidad ? eqPrecioDe(c.modelo, c.capacidad) : 0;
+            const idx = s => { const i = EQ_ESTADOS.indexOf(s); return i < 0 ? 99 : i; };
+
+            // Rotación de lo que está en stock: franja 🟢/🟡/🔴 al pie de la caja + aviso de los de más de 30 días
+            const rot = { v: 0, a: 0, r: 0 };
+            c.items.filter(e => EQ_ESTADOS_STOCK.includes(e.estado)).forEach(e => {
+                const d = eqDias(e.fechaIngreso) ?? 0;
+                rot[d <= EQ_DIAS_VERDE ? 'v' : d <= EQ_DIAS_AMARILLO ? 'a' : 'r']++;
+            });
+            const franja = rot.v + rot.a + rot.r ? `<span class="eq-caja-rot" title="🟢 ${rot.v} · 🟡 ${rot.a} · 🔴 ${rot.r}">${
+                ['v', 'a', 'r'].filter(k => rot[k]).map(k => `<span class="eq-rot-${k}" style="flex:${rot[k]};"></span>`).join('')}</span>` : '';
+            const estados = {};
+            c.items.forEach(e => { estados[e.estado] = (estados[e.estado] || 0) + 1; });
+            const claves = Object.keys(estados).sort((a, b) => idx(a) - idx(b));
+            const pie = (rot.r ? `<span class="eq-mini eq-mini-alerta">🔴 ${rot.r} con +${EQ_DIAS_AMARILLO} días</span>` : '') +
+                (claves.length > 1 ? claves.map(s => `<span class="eq-mini" style="${EQ_ESTADO_ESTILO[s] || 'background:#f3f4f6;'}">${estados[s]} ${mantEsc(EQ_ESTADO_CORTO[s] || s)}</span>`).join('') : '');
+            const caja = `
+                <button type="button" class="eq-caja${abierta ? ' eq-caja-abierta' : ''}${abierta && conFlecha ? ' eq-con-flecha' : ''}" data-clave="${mantEsc(c.clave)}"
+                    aria-expanded="${abierta}" onclick="eqToggleGrupo(this, this.dataset.clave)">
+                    <span class="eq-caja-top">
+                        <span class="eq-caja-nombre">
+                            <span class="eq-caja-modelo">${c.modelo ? mantEsc(c.modelo) : '⚠️ Sin modelo'}</span>
+                            <span class="eq-caja-cap${c.capacidad ? '' : ' eq-caja-cap-falta'}">${c.capacidad ? mantEsc(c.capacidad) : 'Sin capacidad'}</span>
+                        </span>
+                        <span class="eq-caja-num"><b>${n}</b><small>unid.</small></span>
+                    </span>
+                    <span class="eq-caja-precio">${precio ? formatMoney(precio) : '<span class="eq-sin-precio">Sin precio de lista</span>'}<span class="eq-caja-flecha" aria-hidden="true">▼</span></span>
+                    <span class="eq-colores">${eqHtmlColores(c.items, 3)}</span>
+                    ${pie ? `<span class="eq-caja-pie">${pie}</span>` : ''}
+                    ${franja}
+                </button>`;
+            if (!abierta) return caja;
+
+            const ordenados = c.items.slice().sort((a, b) => idx(a.estado) - idx(b.estado)
+                || (eqDias(b.fechaIngreso) ?? 0) - (eqDias(a.fechaIngreso) ?? 0));
+            const titulo = `${c.modelo ? 'iPhone ' + mantEsc(c.modelo) : '⚠️ Sin modelo'} · ${c.capacidad ? mantEsc(c.capacidad) : '⚠️ Sin capacidad'}`;
+            let costoProm = '';
+            if (eqAdmin) {   // solo administrador
+                const stock = c.items.filter(e => EQ_ESTADOS_STOCK.includes(e.estado));
+                if (stock.length) costoProm = `<div class="eq-panel-sub">💰 Costo promedio en stock <b>${formatMoney(Math.round(stock.reduce((s, e) => s + (e.costo || 0) + (e.costoMant || 0), 0) / stock.length))}</b></div>`;
+            }
+            const panel = `
+                <div class="eq-panel" data-clave="${mantEsc(c.clave)}">
+                    <div class="eq-panel-cab">
+                        <div style="min-width:0;">
+                            <div class="eq-panel-titulo">${titulo}</div>
+                            <div class="eq-panel-sub">${n} ${n === 1 ? 'equipo' : 'equipos'} · ${precio ? `Precio de lista <b>${formatMoney(precio)}</b>` : 'Sin precio de lista'}</div>${costoProm}
+                        </div>
+                        <button type="button" class="eq-panel-cerrar" data-clave="${mantEsc(c.clave)}" aria-label="Cerrar" onclick="eqToggleGrupo(this, this.dataset.clave)">✕</button>
+                    </div>
+                    <div class="eq-colores eq-panel-colores">${eqHtmlColores(c.items, 99)}</div>
+                    <div class="eq-panel-lista">${ordenados.map(eqRenderEquipo).join('')}</div>
+                    ${n > 4 ? `<div class="eq-panel-pie"><button type="button" data-clave="${mantEsc(c.clave)}" onclick="eqToggleGrupo(this, this.dataset.clave)">▲ Cerrar ${titulo}</button></div>` : ''}
                 </div>`;
+            return caja + panel;
         }
 
         function eqRenderEquipo(e) {
@@ -7725,35 +8019,57 @@
             const dias = eqDias(e.fechaIngreso);
             const sem = eqSemaforo(dias);
             const precio = eqPrecioDe(e.modelo, e.capacidad);
-            const lineaTiempo = enStock
-                ? `<div style="font-size:0.72rem; color:${sem.color}; font-weight:600;">${sem.icono} ${dias ?? '?'} día(s) en inventario · ingresó ${eqFechaCorta(e.fechaIngreso)}</div>`
-                : `<div style="font-size:0.72rem; color:var(--gray-500);">${mantEsc(e.estado)} desde ${eqFechaCorta(e.fechaMov)}${e.remision ? ' · ' + mantEsc(e.remision) : ''}</div>`;
-            const lineaCosto = eqAdmin ? `<div style="font-size:0.72rem; color:var(--gray-700);">💰 Costo ${formatMoney(e.costo || 0)}${e.costoMant ? ' + mant. ' + formatMoney(e.costoMant) : ''}${precio && enStock ? ` · Margen a precio de lista ${formatMoney(precio - (e.costo || 0) - (e.costoMant || 0))}` : ''}</div>` : '';
+            const rotClase = dias == null ? '' : dias <= EQ_DIAS_VERDE ? 'eq-u-verde' : dias <= EQ_DIAS_AMARILLO ? 'eq-u-amarillo' : 'eq-u-rojo';
+            const tiempo = enStock
+                ? `<div class="eq-u-tiempo"><b class="${rotClase}">${sem.icono} ${dias ?? '?'} ${dias === 1 ? 'día' : 'días'} en inventario</b> · ingresó ${eqFechaCorta(e.fechaIngreso)}</div>`
+                : `<div class="eq-u-tiempo">${mantEsc(e.estado)} desde ${eqFechaCorta(e.fechaMov)}${e.remision ? ' · ' + mantEsc(e.remision) : ''}</div>`;
+            let costo = '';
+            if (eqAdmin) {   // solo administrador: costo y margen en dos celdas
+                const margen = precio - (e.costo || 0) - (e.costoMant || 0);
+                costo = `<div class="eq-u-costo">
+                    <div><span>💰 Costo</span><b>${formatMoney((e.costo || 0) + (e.costoMant || 0))}</b>${
+                        e.costoMant ? `<small>${formatMoney(e.costo || 0)} + mant. ${formatMoney(e.costoMant)}</small>` : ''}</div>
+                    <div>${precio && enStock ? `<span title="Margen a precio de lista">📈 Margen a lista</span><b class="${margen >= 0 ? 'eq-margen-pos' : 'eq-margen-neg'}">${formatMoney(margen)}</b>`
+                        : `<span>Margen</span><small>${enStock ? 'Sin precio de lista' : '—'}</small>`}</div>
+                </div>`;
+            }
             return `
-                <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.5rem 0.6rem; background:var(--gray-50); border-radius:8px; margin-bottom:0.35rem;">
-                    <div style="min-width:0;">
-                        <div style="font-weight:600; font-size:0.85rem;">${mantEsc(e.capacidad || '⚠️ Sin capacidad')} · ${mantEsc(e.color || 'Sin color')}${e.condicion ? ` · <span style="color:${e.condicion === 'Nuevo' ? '#1d4ed8' : 'var(--gray-600)'};">${mantEsc(e.condicion)}</span>` : ''}</div>
-                        <div style="font-size:0.72rem; color:var(--gray-600);">IMEI ${mantEsc(e.imei)}${e.bateria ? ' · 🔋 ' + mantEsc(e.bateria) : ''}</div>
-                        ${lineaTiempo}${lineaCosto}
-                        ${e.notas ? `<div style="font-size:0.72rem; color:var(--gray-500);">📝 ${mantEsc(e.notas)}</div>` : ''}
-                    </div>
-                    <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:0.3rem;">
-                        <span style="font-size:0.7rem; font-weight:600; border-radius:10px; padding:0.1rem 0.5rem; white-space:nowrap; ${EQ_ESTADO_ESTILO[e.estado] || 'background:#f3f4f6;'}">${mantEsc(e.estado)}</span>
-                        ${eqAdmin ? `<button type="button" onclick="eqAbrirEquipo('${mantEsc(e.imei)}')" style="border:none; background:var(--gray-200); border-radius:6px; padding:0.25rem 0.5rem; cursor:pointer; font-size:0.8rem;">✏️ Editar</button>` : ''}
-                    </div>
+                <div class="eq-unidad${eqAdmin ? ' eq-u-admin' : ''}">
+                    <div class="eq-u-l1">${eqPuntoColor(e.color)}<b>${mantEsc(e.color || 'Sin color')}</b>
+                        <span class="eq-u-meta">· ${mantEsc(e.capacidad || '⚠️ Sin capacidad')}${e.condicion ? ` · <span class="${e.condicion === 'Nuevo' ? 'eq-u-nuevo' : ''}">${mantEsc(e.condicion)}</span>` : ''}</span></div>
+                    <span class="eq-estado" style="${EQ_ESTADO_ESTILO[e.estado] || 'background:#f3f4f6;'}">${mantEsc(e.estado)}</span>
+                    <div class="eq-u-imei"><span>IMEI ${mantEsc(e.imei)}</span>${e.bateria ? `<span class="eq-u-bat">🔋 ${mantEsc(e.bateria)}</span>` : ''}</div>
+                    ${eqAdmin ? `<button type="button" class="eq-u-editar" data-imei="${mantEsc(e.imei)}" onclick="eqAbrirEquipo(this.dataset.imei)">✏️ Editar</button>` : ''}
+                    <div class="eq-u-resto">${tiempo}${costo}${e.notas ? `<div class="eq-u-nota">📝 ${mantEsc(e.notas)}</div>` : ''}</div>
                 </div>`;
         }
 
-        function eqSetFiltro(f) { eqFiltro = f; eqRender(); }
-
-        function eqToggleGrupo(header, modelo) {
-            const cuerpo = header.nextElementSibling;
-            const abrir = cuerpo.style.display === 'none';
-            cuerpo.style.display = abrir ? 'block' : 'none';
-            const flecha = header.querySelector('.eq-flecha');
-            if (flecha) flecha.textContent = abrir ? '▲' : '▼';
-            if (abrir) eqGruposAbiertos.add(modelo); else eqGruposAbiertos.delete(modelo);
+        // Abre / cierra una caja. Abrir una cierra las demás; tocarla de nuevo, ✕ o "▲ Cerrar" la cierra.
+        function eqToggleGrupo(el, clave) {
+            const cont = document.getElementById('eq-contenido');
+            const estabaAbierta = eqGruposAbiertos.has(clave);
+            if (estabaAbierta) eqGruposAbiertos.delete(clave);
+            else { eqGruposAbiertos.clear(); eqGruposAbiertos.add(clave); }
+            eqRender();
+            const caja = [...cont.querySelectorAll('.eq-caja')].find(c => c.dataset.clave === clave);
+            if (!caja) return;
+            const panel = estabaAbierta ? null : [...cont.querySelectorAll('.eq-panel')].find(p => p.dataset.clave === clave);
+            if (panel) panel.classList.add('eq-panel-anim');   // la animación solo al abrir (no en cada eqRender)
+            eqTraerAVista(caja, panel);
         }
+
+        // Deja la caja tocada visible bajo el encabezado fijo de la app y, si se abrió, el inicio del panel
+        function eqTraerAVista(caja, panel) {
+            const encabezado = document.querySelector('.header');
+            const alto = encabezado ? encabezado.offsetHeight : 0;
+            const r = caja.getBoundingClientRect();
+            const panelLejos = panel && panel.getBoundingClientRect().top > window.innerHeight - 160;
+            if (r.top < alto + 8 || r.top > window.innerHeight - 80 || panelLejos) {
+                window.scrollBy({ top: r.top - alto - 12, behavior: 'smooth' });
+            }
+        }
+
+        function eqSetFiltro(f) { eqFiltro = f; eqRender(); }
 
         // ----- Administrador -----
         function eqActualizarBarraAdmin() {

@@ -124,6 +124,13 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   convertido a hoja de Google temporal (sin librerías), lo interpreta con `eqParsearEquipo`, agrega
   solo IMEIs nuevos y omite prestados y no iPhone. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
   🔴 >30 días. La carga de Excel es solo el punto de partida y nunca sobreescribe.
+- **Equipos — vista en cajas**: `eqRender()` arma secciones por generación (`eqGeneracion`, `eqRenderGeneracion`)
+  con una caja por modelo + capacidad (`eqRenderGrupo`, clave `eqClaveCaja` = `"modelo|capacidad"`): unidades,
+  precio de lista, colores (`eqHtmlColores`) y franja de rotación 🟢🟡🔴. Al tocarla se abre debajo de su fila un
+  panel con los equipos (`eqRenderEquipo`); solo una abierta a la vez (`eqToggleGrupo`, estado en `eqGruposAbiertos`).
+  Lo abierto solo se recalcula si cambia búsqueda / filtro / modo (`eqVistaFirma`); al buscar se abren solas si
+  quedan ≤ `EQ_AUTOABRIR` (4) cajas. Botones con la clave / IMEI en `data-*` (nunca comillas dentro de `onclick`).
+  CSS con prefijo `eq-` al final del `<style>`. El asesor nunca ve costo, margen ni costo promedio.
 - **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
   `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
   precio, remisión) y mete cada **retoma** de iPhone como **Por revisar** con costo = valor de la retoma (si el
