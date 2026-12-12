@@ -134,6 +134,13 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   Lo abierto solo se recalcula si cambia búsqueda / filtro / modo (`eqVistaFirma`); al buscar se abren solas si
   quedan ≤ `EQ_AUTOABRIR` (4) cajas. Botones con la clave / IMEI en `data-*` (nunca comillas dentro de `onclick`).
   CSS con prefijo `eq-` al final del `<style>`. El asesor nunca ve costo, margen ni costo promedio.
+- **Equipos — cotejar conteo físico** (solo admin, botón `eq-btn-conteo`): se sube el Excel con lo contado en la
+  tienda (`eqCotejarConteo`; lo lee `eqLeerExcelSubido`, el mismo helper de la carga, y `eqInterpretarExcel` con sus
+  reglas). Solo mira el estado **Disponible**: `eqCompararConteo()` propone contado con otro estado → Disponible
+  (Vendido / De baja salen sin marcar), Disponible no contado → Por revisar (nota "No apareció en el conteo del …"),
+  y IMEI con UN solo dígito distinto del mismo modelo → corregir IMEI (dos IMEI válidos nunca difieren en un dígito).
+  Los contados que no están solo se listan (se cargan con Cargar Excel). Nada se escribe hasta "Aplicar"
+  (`eqAplicarConteo`), que relee la hoja y salta lo que cambió de estado mientras se revisaba. Deja movimientos.
 - **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
   `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
   precio, remisión) y mete cada **retoma** de iPhone como **Por revisar** con costo = valor de la retoma (si el

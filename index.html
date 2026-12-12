@@ -2314,7 +2314,9 @@
                 <button class="btn btn-primary" id="eq-btn-importar" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirExcel()">⬆️ Cargar Excel</button>
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirEquipo(null)">➕ Agregar equipo</button>
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirPrecios()">💲 Lista de precios</button>
+                <button class="btn btn-primary" id="eq-btn-conteo" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirConteo()">📋 Cotejar conteo</button>
                 <input type="file" id="eq-archivo-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" onchange="eqImportarExcel(event)">
+                <input type="file" id="eq-archivo-conteo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" onchange="eqCotejarConteo(event)">
             </div>
             <div class="form-group" style="margin-bottom:0.6rem;">
                 <input type="text" id="eq-buscar" placeholder="🔍 Buscar modelo, color o IMEI..." oninput="eqRender()">
@@ -2435,6 +2437,18 @@
                 <button class="modal-close" onclick="eqCerrarModal('eq-import-modal')">×</button>
             </div>
             <div id="eq-import-resultado"></div>
+        </div>
+    </div>
+
+    <!-- Equipos: cotejar el conteo físico de disponibles -->
+    <div id="eq-conteo-modal" class="modal">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3>📋 Cotejar conteo de disponibles</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-conteo-modal')">×</button>
+            </div>
+            <div id="eq-conteo-resultado"></div>
+            <button class="btn btn-success" id="eq-btn-aplicar-conteo" style="margin-top:0.75rem;" onclick="eqAplicarConteo()">✅ Aplicar los cambios marcados</button>
         </div>
     </div>
 
@@ -8255,28 +8269,9 @@
             const btn = document.getElementById('eq-btn-importar');
             const textoBtn = btn.innerHTML;
             btn.disabled = true; btn.innerHTML = '⏳ Cargando Excel...';
-            let tmpId = null;
             try {
-                // 1) Se sube convertido a hoja de Google (temporal) para leerlo sin librerías externas
-                const form = new FormData();
-                form.append('metadata', new Blob([JSON.stringify({
-                    name: `TEMP-IMPORTACION-${Date.now()}`, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [FOLDER_IDS.principal]
-                })], { type: 'application/json' }));
-                form.append('file', new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-                const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-                    method: 'POST', headers: { 'Authorization': 'Bearer ' + accessToken }, body: form
-                });
-                if (!resp.ok) {
-                    if (resp.status === 401) sesionMostrarAviso(true);
-                    throw new Error(`Drive upload failed: ${resp.status}`);
-                }
-                tmpId = (await resp.json()).id;
-                const meta = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: tmpId, fields: 'sheets.properties.title' });
-                const titulos = meta.result.sheets.map(s => s.properties.title);
-                const hoja = titulos.includes('Equipos') ? 'Equipos' : titulos[0];
-                const val = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: tmpId, range: `'${hoja}'!A1:Z` });
-                // 2) Interpretar y agregar solo los IMEI que no estén ya en el inventario
-                const { nuevos, omitidos } = eqInterpretarExcel(val.result.values || []);
+                // 1) Leer el Excel  2) Interpretar y agregar solo los IMEI que no estén ya en el inventario
+                const { nuevos, omitidos } = eqInterpretarExcel(await eqLeerExcelSubido(archivo));
                 const id = eqSheetId || await eqBuscarArchivo() || await eqCrearArchivo();
                 const existentes = new Set(await eqImeisActuales(id));
                 const aAgregar = nuevos.filter(e => !existentes.has(e.imei));
@@ -8303,7 +8298,185 @@
                 console.error('Error cargando Excel de equipos:', e);
                 mostrarToast(eqMensajeError(e, 'No se pudo cargar el Excel'), 7000);
             } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        // Sube el .xlsx convertido a hoja de Google temporal (para leerlo sin librerías externas), lee la hoja
+        // "Equipos" (o la primera) y borra el temporal. Devuelve las filas; la primera son los encabezados.
+        async function eqLeerExcelSubido(archivo) {
+            let tmpId = null;
+            try {
+                const form = new FormData();
+                form.append('metadata', new Blob([JSON.stringify({
+                    name: `TEMP-IMPORTACION-${Date.now()}`, mimeType: 'application/vnd.google-apps.spreadsheet', parents: [FOLDER_IDS.principal]
+                })], { type: 'application/json' }));
+                form.append('file', new Blob([archivo], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+                const resp = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+                    method: 'POST', headers: { 'Authorization': 'Bearer ' + accessToken }, body: form
+                });
+                if (!resp.ok) {
+                    if (resp.status === 401) sesionMostrarAviso(true);
+                    throw new Error(`Drive upload failed: ${resp.status}`);
+                }
+                tmpId = (await resp.json()).id;
+                const meta = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: tmpId, fields: 'sheets.properties.title' });
+                const titulos = meta.result.sheets.map(s => s.properties.title);
+                const hoja = titulos.includes('Equipos') ? 'Equipos' : titulos[0];
+                const val = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: tmpId, range: `'${hoja}'!A1:Z` });
+                return val.result.values || [];
+            } finally {
                 if (tmpId) { try { await gapi.client.drive.files.delete({ fileId: tmpId }); } catch (e) { console.warn('No se pudo borrar el archivo temporal', e); } }
+            }
+        }
+
+        // ----- Cotejar el conteo físico de disponibles -----
+        // Se sube el Excel con lo que se contó en la tienda (del sistema anterior; solo cuentan las filas Disponible,
+        // con las mismas reglas de la carga: iPhone propios, sin repetidos). Solo se corrige el estado Disponible y
+        // NADA se escribe hasta que el admin revisa la lista y toca "Aplicar".
+        let eqConteoCambios = [];   // [{tipo: 'disponible'|'imei'|'revisar'|'falta', imei, imeiNuevo, nombre, antes, marcado}]
+
+        function eqElegirConteo() {
+            if (!eqAdmin || eqGuardando) return;
+            document.getElementById('eq-archivo-conteo').click();
+        }
+
+        // contados: equipos del Excel (Disponible) · equipos: los de la app.
+        //  · contado y en la app con otro estado → pasa a Disponible (Vendido / De baja quedan sin marcar: revisar antes)
+        //  · contado que no está en la app → si un equipo no contado del mismo modelo tiene el IMEI con UN solo dígito
+        //    distinto, es un error de digitación (dos IMEI válidos nunca difieren en un dígito): se propone corregirlo.
+        //    Si no, solo se avisa (se carga con ⬆️ Cargar Excel)
+        //  · Disponible en la app que no se contó → pasa a Por revisar
+        function eqCompararConteo(contados, equipos) {
+            const porImei = new Map(equipos.map(e => [e.imei, e]));
+            const contadosSet = new Set(contados.map(c => c.imei));
+            const sinContar = equipos.filter(e => !contadosSet.has(e.imei));
+            const unDigito = (a, b) => a.length === b.length && [...a].filter((ch, i) => ch !== b[i]).length === 1;
+            const delicado = s => s === 'Vendido' || s === 'De baja';
+            const usados = new Set(), cambios = [];
+            contados.forEach(c => {
+                const e = porImei.get(c.imei);
+                if (e) {
+                    if (e.estado !== 'Disponible') cambios.push({ tipo: 'disponible', imei: e.imei, nombre: eqNombre(e), antes: e.estado, marcado: !delicado(e.estado) });
+                    return;
+                }
+                const parecidos = sinContar.filter(x => !usados.has(x.imei) && unDigito(x.imei, c.imei) && (!c.modelo || x.modelo === c.modelo));
+                if (parecidos.length === 1) {
+                    const x = parecidos[0];
+                    usados.add(x.imei);
+                    cambios.push({ tipo: 'imei', imei: x.imei, imeiNuevo: c.imei, nombre: eqNombre(x), antes: x.estado, marcado: !delicado(x.estado) });
+                } else {
+                    cambios.push({ tipo: 'falta', imei: c.imei, nombre: c.original || eqNombre(c), marcado: false });
+                }
+            });
+            equipos.forEach(e => {
+                if (e.estado === 'Disponible' && !contadosSet.has(e.imei) && !usados.has(e.imei))
+                    cambios.push({ tipo: 'revisar', imei: e.imei, nombre: eqNombre(e), antes: e.estado, marcado: true });
+            });
+            return cambios;
+        }
+
+        async function eqCotejarConteo(event) {
+            const archivo = event.target.files[0];
+            event.target.value = '';
+            if (!archivo || !eqAdmin || eqGuardando) return;
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-conteo');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Leyendo conteo...';
+            try {
+                const { nuevos } = eqInterpretarExcel(await eqLeerExcelSubido(archivo));
+                const contados = nuevos.filter(e => e.estado === 'Disponible');
+                if (!contados.length) throw new Error('El Excel no trae equipos en estado Disponible');
+                await eqLeerInventario();   // lo último de la hoja
+                eqRender();
+                eqConteoCambios = eqCompararConteo(contados, eqEquipos);
+                eqRenderConteo(contados.length, eqEquipos.filter(e => e.estado === 'Disponible').length);
+                document.getElementById('eq-conteo-modal').classList.add('active');
+            } catch (e) {
+                console.error('Error cotejando el conteo:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo leer el conteo'), 7000);
+            } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        function eqRenderConteo(nContados, nDisponibles) {
+            const item = (c, i, detalle) => `
+                <label style="display:flex; gap:0.5rem; align-items:flex-start; padding:0.45rem 0.55rem; border:1px solid var(--gray-200); border-radius:8px; margin-bottom:0.35rem; cursor:pointer;">
+                    <input type="checkbox" class="eq-conteo-chk" data-i="${i}" ${c.marcado ? 'checked' : ''} style="margin-top:0.2rem; width:auto;">
+                    <span style="font-size:0.82rem;"><strong>${mantEsc(c.nombre)}</strong><br>
+                    <span style="color:var(--gray-600);">${detalle}</span></span></label>`;
+            const seccion = (titulo, tipo, detalle) => {
+                const lista = eqConteoCambios.map((c, i) => ({ c, i })).filter(x => x.c.tipo === tipo);
+                return lista.length ? `<div style="font-weight:600; font-size:0.88rem; margin:0.75rem 0 0.35rem;">${titulo} (${lista.length})</div>
+                    ${lista.map(x => item(x.c, x.i, detalle(x.c))).join('')}` : '';
+            };
+            const aviso = c => c.antes === 'Vendido' || c.antes === 'De baja'
+                ? ` · <span style="color:var(--danger);">⚠️ en la app figura ${mantEsc(c.antes)}: márcalo solo si de verdad está en la tienda</span>` : '';
+            const faltan = eqConteoCambios.filter(c => c.tipo === 'falta');
+            const hayCambios = eqConteoCambios.some(c => c.tipo !== 'falta');
+            document.getElementById('eq-conteo-resultado').innerHTML = `
+                <p style="font-size:0.88rem; margin-bottom:0.3rem;">📦 Contados en la tienda: <strong>${nContados}</strong> · Disponibles en la app: <strong>${nDisponibles}</strong></p>
+                ${!eqConteoCambios.length ? '<p style="font-weight:600; color:var(--success);">✅ Todo cuadra: los disponibles de la app coinciden con el conteo.</p>' : ''}
+                ${hayCambios ? '<p style="font-size:0.8rem; color:var(--gray-600);">Revisa la lista y desmarca lo que no quieras cambiar. Los equipos en mantenimiento no se tocan.</p>' : ''}
+                ${seccion('✅ Se contaron: pasan a Disponible', 'disponible', c => `IMEI ${mantEsc(c.imei)} · en la app estaba: ${mantEsc(c.antes)}${aviso(c)}`)}
+                ${seccion('🔢 IMEI mal digitado: se corrige', 'imei', c => `En la app: ${mantEsc(c.imei)} → contado: <strong>${mantEsc(c.imeiNuevo)}</strong>${c.antes !== 'Disponible' ? ` · pasa de ${mantEsc(c.antes)} a Disponible` : ''}${aviso(c)}`)}
+                ${seccion('🔍 No se contaron: pasan a Por revisar', 'revisar', c => `IMEI ${mantEsc(c.imei)} · estaba Disponible en la app`)}
+                ${faltan.length ? `<div style="font-weight:600; font-size:0.88rem; margin:0.75rem 0 0.35rem;">➕ Contados que no están en la app (${faltan.length})</div>
+                    <div style="font-size:0.8rem; color:var(--gray-600); background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
+                        ${faltan.map(c => `<div>• ${mantEsc(c.nombre)} (${mantEsc(c.imei)})</div>`).join('')}
+                        <div style="margin-top:0.3rem;">Cárgalos con ⬆️ Cargar Excel.</div></div>` : ''}`;
+            document.getElementById('eq-btn-aplicar-conteo').style.display = hayCambios ? '' : 'none';
+        }
+
+        async function eqAplicarConteo() {
+            if (!eqAdmin || eqGuardando) return;
+            const marcados = [...document.querySelectorAll('#eq-conteo-resultado .eq-conteo-chk:checked')]
+                .map(ch => eqConteoCambios[+ch.dataset.i]).filter(c => c && c.tipo !== 'falta');
+            if (!marcados.length) { mostrarToast('⚠️ No hay cambios marcados'); return; }
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-aplicar-conteo');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Aplicando...';
+            try {
+                const id = eqSheetId || await eqBuscarArchivo();
+                if (!id) throw new Error('No se encontró la hoja de inventario');
+                const porImei = await eqLeerFilasEquipos(id);   // filas actuales de la hoja
+                const hoy = eqHoy(), cambios = [], movs = [];
+                marcados.forEach(c => {
+                    const e = porImei.get(c.imei);
+                    if (!e || e.estado !== c.antes) return;   // cambió mientras se revisaba (p. ej. se vendió): no se toca
+                    if (c.tipo === 'imei') {
+                        if (porImei.has(c.imeiNuevo)) return;   // el IMEI correcto ya existe: no se duplica
+                        e.imei = c.imeiNuevo;
+                        e.estado = 'Disponible';
+                        e.ultimoMov = `IMEI corregido: de ${c.imei} a ${c.imeiNuevo}`;
+                        e.notas = eqAgregarNota(e, `IMEI anterior: ${c.imei}`);
+                        movs.push([c.imeiNuevo, eqNombre(e), 'IMEI corregido (conteo)', `De ${c.imei} a ${c.imeiNuevo}${c.antes !== 'Disponible' ? ` · ${c.antes} → Disponible` : ''}`]);
+                    } else {
+                        const nuevo = c.tipo === 'revisar' ? 'Por revisar' : 'Disponible';
+                        e.estado = nuevo;
+                        e.ultimoMov = c.tipo === 'revisar' ? 'Conteo: no apareció en la tienda' : 'Conteo: está en la tienda';
+                        if (c.tipo === 'revisar') e.notas = eqAgregarNota(e, `No apareció en el conteo del ${eqFechaCorta(hoy)}`);
+                        movs.push([e.imei, eqNombre(e), `Cambio de estado: ${c.antes} → ${nuevo}`, `Conteo físico: ${c.tipo === 'revisar' ? 'no apareció en la tienda' : 'está en la tienda'}`]);
+                    }
+                    e.fechaMov = hoy;
+                    cambios.push(e);
+                });
+                if (cambios.length) {
+                    await eqEscribirFilas(id, cambios, []);
+                    await eqRegistrarMovimientos(id, movs);
+                }
+                eqCerrarModal('eq-conteo-modal');
+                mostrarToast(cambios.length ? `✅ Conteo aplicado: ${cambios.length} equipo(s) actualizados` : 'ℹ️ No había nada por cambiar');
+                await eqCargar();
+            } catch (e) {
+                console.error('Error aplicando el conteo:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo aplicar el conteo'), 7000);
+            } finally {
                 eqGuardando = false;
                 btn.disabled = false; btn.innerHTML = textoBtn;
             }
