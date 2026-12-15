@@ -122,7 +122,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   solo ven Disponible y En mantenimiento; el admin (clave + permiso administrador, `eqAutenticar`) ve
   todo, el costo y edita. La carga del Excel del sistema anterior (`eqImportarExcel`) lo sube
   convertido a hoja de Google temporal (sin librerías), lo interpreta con `eqParsearEquipo`, agrega
-  solo IMEIs nuevos y omite prestados y no iPhone. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
+  solo IMEIs nuevos y omite prestados y no iPhone. Acepta el Excel del programa tal cual: tampoco agrega IMEIs nuevos
+  que vengan Vendido / De baja (no son inventario) ni el IMEI corregido de un equipo que ya está (`eqImeiCorregidoDe`:
+  un solo dígito distinto, mismo modelo, el viejo ya no viene en el Excel); ese lo corrige la revisión de Disponibles. Rotación desde "Fecha ingreso": 🟢 ≤15, 🟡 16–30,
   🔴 >30 días. La carga de Excel es solo el punto de partida y nunca sobreescribe. Única excepción:
   `eqCorregirCostosX100()` repara Costo / Costo mantenimiento de un IMEI ya cargado cuando el valor de la hoja es
   exactamente 100 veces el del Excel (error de la primera carga, que leyó "500,000.00" como 50.000.000); los montos
@@ -134,12 +136,15 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   Lo abierto solo se recalcula si cambia búsqueda / filtro / modo (`eqVistaFirma`); al buscar se abren solas si
   quedan ≤ `EQ_AUTOABRIR` (4) cajas. Botones con la clave / IMEI en `data-*` (nunca comillas dentro de `onclick`).
   CSS con prefijo `eq-` al final del `<style>`. El asesor nunca ve costo, margen ni costo promedio.
-- **Equipos — cotejar conteo físico** (solo admin, botón `eq-btn-conteo`): se sube el Excel con lo contado en la
-  tienda (`eqCotejarConteo`; lo lee `eqLeerExcelSubido`, el mismo helper de la carga, y `eqInterpretarExcel` con sus
-  reglas). Solo mira el estado **Disponible**: `eqCompararConteo()` propone contado con otro estado → Disponible
-  (Vendido / De baja salen sin marcar), Disponible no contado → Por revisar (nota "No apareció en el conteo del …"),
-  y IMEI con UN solo dígito distinto del mismo modelo → corregir IMEI (dos IMEI válidos nunca difieren en un dígito).
-  Los contados que no están solo se listan (se cargan con Cargar Excel). Nada se escribe hasta "Aplicar"
+- **Equipos — cotejar conteo / revisar Disponibles** (solo admin): con un conteo de la tienda o con el Excel completo
+  del programa. Entra por el botón `eq-btn-conteo` (`eqCotejarConteo`, sube el archivo con `eqLeerExcelSubido`) o por
+  el botón "📋 Revisar los Disponibles con este mismo Excel" del resultado de Cargar Excel (`eqCotejarUltimoExcel`,
+  usa `eqUltimoExcel` sin volver a subirlo); ambos van a `eqAbrirCotejo(todos)`. Solo mira el estado **Disponible**:
+  `eqCompararConteo(contados, equipos, todos)` propone Disponible en el Excel con otro estado → Disponible (Vendido /
+  De baja salen sin marcar), Disponible en la app que no viene Disponible → Por revisar (dice qué estado trae el Excel;
+  si son más de 10 y más del 20 % de los Disponibles, el archivo está incompleto: salen sin marcar y con aviso), e IMEI
+  corregido (`eqImeiCorregidoDe`, dos IMEI válidos nunca difieren en un dígito) → corrige el IMEI y pasa a Disponible
+  solo si en el Excel lo está. Los Disponibles que no están solo se listan. Nada se escribe hasta "Aplicar"
   (`eqAplicarConteo`), que relee la hoja y salta lo que cambió de estado mientras se revisaba. Deja movimientos.
 - **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
   `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
