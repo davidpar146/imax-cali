@@ -8272,9 +8272,22 @@
             try {
                 // 1) Leer el Excel  2) Interpretar y agregar solo los IMEI que no estén ya en el inventario
                 const { nuevos, omitidos } = eqInterpretarExcel(await eqLeerExcelSubido(archivo));
+                eqUltimoExcel = nuevos;
                 const id = eqSheetId || await eqBuscarArchivo() || await eqCrearArchivo();
-                const existentes = new Set(await eqImeisActuales(id));
-                const aAgregar = nuevos.filter(e => !existentes.has(e.imei));
+                const actuales = await eqLeerFilasEquipos(id);
+                const listaActual = [...actuales.values()];
+                const enExcel = new Set(nuevos.map(e => e.imei));
+                const yaEstaban = nuevos.filter(e => actuales.has(e.imei)).length;
+                // Con el Excel completo del programa: lo vendido / de baja que nunca estuvo en la página no es inventario,
+                // y un IMEI con un dígito corregido es un equipo que ya está (se corrige en 📋 Revisar, con revisión)
+                const aAgregar = [];
+                nuevos.forEach(e => {
+                    if (actuales.has(e.imei)) return;
+                    if (e.estado === 'Vendido' || e.estado === 'De baja') { omitidos.push(`${e.original} (${e.imei}): ${e.estado.toLowerCase()}, no es inventario`); return; }
+                    const previo = eqImeiCorregidoDe(e, listaActual, enExcel);
+                    if (previo) { omitidos.push(`${e.original} (${e.imei}): es el IMEI corregido de ${previo.imei}; se corrige en 📋 Revisar los Disponibles`); return; }
+                    aAgregar.push(e);
+                });
                 if (aAgregar.length) {
                     await gapi.client.sheets.spreadsheets.values.append({
                         spreadsheetId: id, range: 'Equipos!A:P', valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS',
@@ -8282,16 +8295,19 @@
                     });
                     await eqRegistrarMovimientos(id, aAgregar.map(e => [e.imei, eqNombre(e), 'Carga inicial desde Excel', `Estado: ${e.estado}`]));
                 }
-                const corregidos = nuevos.length > aAgregar.length ? await eqCorregirCostosX100(id, nuevos) : 0;
+                const corregidos = yaEstaban ? await eqCorregirCostosX100(id, nuevos) : 0;
                 const sinCap = aAgregar.filter(e => !e.capacidad).length;
                 document.getElementById('eq-import-resultado').innerHTML = `
                     <p style="font-weight:600; color:var(--success); margin-bottom:0.5rem;">✅ ${aAgregar.length} equipo(s) agregados al inventario</p>
                     ${corregidos ? `<p style="font-weight:600; color:var(--success); margin-bottom:0.4rem;">🛠️ ${corregidos} costo(s) corregido(s): tenían dos ceros de más</p>` : ''}
-                    ${nuevos.length - aAgregar.length ? `<p style="font-size:0.85rem; margin-bottom:0.4rem;">↩️ ${nuevos.length - aAgregar.length} ya estaban en el inventario (${corregidos ? 'no se tocaron, salvo el costo corregido' : 'no se tocaron'})</p>` : ''}
+                    ${yaEstaban ? `<p style="font-size:0.85rem; margin-bottom:0.4rem;">↩️ ${yaEstaban} ya estaban en el inventario (${corregidos ? 'no se tocaron, salvo el costo corregido' : 'no se tocaron'})</p>` : ''}
                     ${sinCap ? `<p style="font-size:0.85rem; margin-bottom:0.4rem; color:#b45309;">⚠️ ${sinCap} sin capacidad en el nombre: quedan en el inventario marcados para revisar (✏️ Editar)</p>` : ''}
                     ${omitidos.length ? `<p style="font-size:0.85rem; margin-bottom:0.3rem;">⏭️ ${omitidos.length} omitido(s):</p>
                         <div style="font-size:0.75rem; color:var(--gray-600); max-height:180px; overflow-y:auto; background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
-                            ${omitidos.map(o => `<div>• ${mantEsc(o)}</div>`).join('')}</div>` : ''}`;
+                            ${omitidos.map(o => `<div>• ${mantEsc(o)}</div>`).join('')}</div>` : ''}
+                    ${nuevos.some(e => e.estado === 'Disponible') ? `
+                        <button class="btn btn-primary" style="margin-top:0.75rem;" onclick="eqCotejarUltimoExcel()">📋 Revisar los Disponibles con este mismo Excel</button>
+                        <p style="font-size:0.75rem; color:var(--gray-500); margin-top:0.3rem;">Compara qué está Disponible en el Excel y en la página, y te deja corregirlo antes de aplicar.</p>` : ''}`;
                 document.getElementById('eq-import-modal').classList.add('active');
                 await eqCargar();
             } catch (e) {
@@ -8332,48 +8348,61 @@
         }
 
         // ----- Cotejar el conteo físico de disponibles -----
-        // Se sube el Excel con lo que se contó en la tienda (del sistema anterior; solo cuentan las filas Disponible,
-        // con las mismas reglas de la carga: iPhone propios, sin repetidos). Solo se corrige el estado Disponible y
+        // Sirve con un conteo de la tienda o con el Excel completo del programa: se sube con 📋 Cotejar conteo o se usa
+        // el último de ⬆️ Cargar Excel (botón "Revisar los Disponibles"). Solo cuentan las filas Disponible (mismas reglas
+        // de la carga: iPhone propios, sin repetidos); solo se corrige el estado Disponible y el IMEI mal digitado, y
         // NADA se escribe hasta que el admin revisa la lista y toca "Aplicar".
         let eqConteoCambios = [];   // [{tipo: 'disponible'|'imei'|'revisar'|'falta', imei, imeiNuevo, nombre, antes, marcado}]
+        let eqUltimoExcel = [];     // equipos del último Excel cargado (para revisar sus Disponibles sin volver a subirlo)
 
         function eqElegirConteo() {
             if (!eqAdmin || eqGuardando) return;
             document.getElementById('eq-archivo-conteo').click();
         }
 
-        // contados: equipos del Excel (Disponible) · equipos: los de la app.
+        // Dos IMEI válidos nunca difieren en un solo dígito: si pasa, uno es el otro mal digitado.
+        function eqUnDigitoDistinto(a, b) { return a.length === b.length && [...a].filter((ch, i) => ch !== b[i]).length === 1; }
+
+        // Equipo de la app cuyo IMEI es el de `e` con un dígito mal digitado: del mismo modelo y que ya no viene en el
+        // Excel (enExcel: IMEIs del archivo). Solo si hay exactamente uno; si no, null.
+        function eqImeiCorregidoDe(e, equipos, enExcel) {
+            const c = equipos.filter(x => !enExcel.has(x.imei) && eqUnDigitoDistinto(x.imei, e.imei) && (!e.modelo || x.modelo === e.modelo));
+            return c.length === 1 ? c[0] : null;
+        }
+
+        // contados: equipos del Excel en Disponible · equipos: los de la app · todos: todo el Excel (si es el del
+        // programa trae también vendidos, mantenimiento…; si es un conteo, todos = contados).
         //  · contado y en la app con otro estado → pasa a Disponible (Vendido / De baja quedan sin marcar: revisar antes)
-        //  · contado que no está en la app → si un equipo no contado del mismo modelo tiene el IMEI con UN solo dígito
-        //    distinto, es un error de digitación (dos IMEI válidos nunca difieren en un dígito): se propone corregirlo.
-        //    Si no, solo se avisa (se carga con ⬆️ Cargar Excel)
-        //  · Disponible en la app que no se contó → pasa a Por revisar
-        function eqCompararConteo(contados, equipos) {
+        //  · del Excel y no en la app → si es el IMEI corregido de un equipo de la app (eqImeiCorregidoDe), se propone
+        //    corregirlo (y pasa a Disponible si en el Excel está Disponible). Si no y está Disponible, solo se avisa
+        //  · Disponible en la app que no está Disponible en el Excel → pasa a Por revisar. Si son muchos (más de 10 y
+        //    más del 20 % de los Disponibles) el archivo seguramente está incompleto: quedan sin marcar
+        function eqCompararConteo(contados, equipos, todos = contados) {
             const porImei = new Map(equipos.map(e => [e.imei, e]));
             const contadosSet = new Set(contados.map(c => c.imei));
-            const sinContar = equipos.filter(e => !contadosSet.has(e.imei));
-            const unDigito = (a, b) => a.length === b.length && [...a].filter((ch, i) => ch !== b[i]).length === 1;
+            const enExcel = new Map(todos.map(t => [t.imei, t]));
             const delicado = s => s === 'Vendido' || s === 'De baja';
             const usados = new Set(), cambios = [];
             contados.forEach(c => {
                 const e = porImei.get(c.imei);
-                if (e) {
-                    if (e.estado !== 'Disponible') cambios.push({ tipo: 'disponible', imei: e.imei, nombre: eqNombre(e), antes: e.estado, marcado: !delicado(e.estado) });
-                    return;
-                }
-                const parecidos = sinContar.filter(x => !usados.has(x.imei) && unDigito(x.imei, c.imei) && (!c.modelo || x.modelo === c.modelo));
-                if (parecidos.length === 1) {
-                    const x = parecidos[0];
+                if (e && e.estado !== 'Disponible') cambios.push({ tipo: 'disponible', imei: e.imei, nombre: eqNombre(e), antes: e.estado, marcado: !delicado(e.estado) });
+            });
+            todos.forEach(c => {
+                if (porImei.has(c.imei)) return;
+                const x = eqImeiCorregidoDe(c, equipos.filter(e => !usados.has(e.imei)), enExcel);
+                if (x) {
                     usados.add(x.imei);
-                    cambios.push({ tipo: 'imei', imei: x.imei, imeiNuevo: c.imei, nombre: eqNombre(x), antes: x.estado, marcado: !delicado(x.estado) });
-                } else {
+                    cambios.push({ tipo: 'imei', imei: x.imei, imeiNuevo: c.imei, nombre: eqNombre(x), antes: x.estado,
+                        aDisponible: contadosSet.has(c.imei), marcado: !delicado(x.estado) });
+                } else if (contadosSet.has(c.imei)) {
                     cambios.push({ tipo: 'falta', imei: c.imei, nombre: c.original || eqNombre(c), marcado: false });
                 }
             });
-            equipos.forEach(e => {
-                if (e.estado === 'Disponible' && !contadosSet.has(e.imei) && !usados.has(e.imei))
-                    cambios.push({ tipo: 'revisar', imei: e.imei, nombre: eqNombre(e), antes: e.estado, marcado: true });
-            });
+            const disponibles = equipos.filter(e => e.estado === 'Disponible');
+            const revisar = disponibles.filter(e => !contadosSet.has(e.imei) && !usados.has(e.imei));
+            const muchos = revisar.length > 10 && revisar.length > disponibles.length * 0.2;
+            revisar.forEach(e => cambios.push({ tipo: 'revisar', imei: e.imei, nombre: eqNombre(e), antes: e.estado,
+                enExcel: enExcel.get(e.imei)?.estado || '', marcado: !muchos }));
             return cambios;
         }
 
@@ -8386,14 +8415,7 @@
             const textoBtn = btn.innerHTML;
             btn.disabled = true; btn.innerHTML = '⏳ Leyendo conteo...';
             try {
-                const { nuevos } = eqInterpretarExcel(await eqLeerExcelSubido(archivo));
-                const contados = nuevos.filter(e => e.estado === 'Disponible');
-                if (!contados.length) throw new Error('El Excel no trae equipos en estado Disponible');
-                await eqLeerInventario();   // lo último de la hoja
-                eqRender();
-                eqConteoCambios = eqCompararConteo(contados, eqEquipos);
-                eqRenderConteo(contados.length, eqEquipos.filter(e => e.estado === 'Disponible').length);
-                document.getElementById('eq-conteo-modal').classList.add('active');
+                await eqAbrirCotejo(eqInterpretarExcel(await eqLeerExcelSubido(archivo)).nuevos);
             } catch (e) {
                 console.error('Error cotejando el conteo:', e);
                 mostrarToast(eqMensajeError(e, 'No se pudo leer el conteo'), 7000);
@@ -8401,6 +8423,32 @@
                 eqGuardando = false;
                 btn.disabled = false; btn.innerHTML = textoBtn;
             }
+        }
+
+        // Botón del resultado de ⬆️ Cargar Excel: revisa los Disponibles con el mismo archivo, sin volver a subirlo
+        async function eqCotejarUltimoExcel() {
+            if (!eqAdmin || eqGuardando || !eqUltimoExcel.length) return;
+            eqCerrarModal('eq-import-modal');
+            eqGuardando = true;
+            try {
+                await eqAbrirCotejo(eqUltimoExcel);
+            } catch (e) {
+                console.error('Error revisando los disponibles:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudieron revisar los disponibles'), 7000);
+            } finally {
+                eqGuardando = false;
+            }
+        }
+
+        // todos: equipos interpretados del Excel (eqInterpretarExcel). Lee lo último de la hoja y abre la revisión.
+        async function eqAbrirCotejo(todos) {
+            const contados = todos.filter(e => e.estado === 'Disponible');
+            if (!contados.length) throw new Error('El Excel no trae equipos en estado Disponible');
+            await eqLeerInventario();
+            eqRender();
+            eqConteoCambios = eqCompararConteo(contados, eqEquipos, todos);
+            eqRenderConteo(contados.length, eqEquipos.filter(e => e.estado === 'Disponible').length);
+            document.getElementById('eq-conteo-modal').classList.add('active');
         }
 
         function eqRenderConteo(nContados, nDisponibles) {
@@ -8418,14 +8466,17 @@
                 ? ` · <span style="color:var(--danger);">⚠️ en la app figura ${mantEsc(c.antes)}: márcalo solo si de verdad está en la tienda</span>` : '';
             const faltan = eqConteoCambios.filter(c => c.tipo === 'falta');
             const hayCambios = eqConteoCambios.some(c => c.tipo !== 'falta');
+            const revisar = eqConteoCambios.filter(c => c.tipo === 'revisar');
+            const muchos = revisar.length && revisar.every(c => !c.marcado);
             document.getElementById('eq-conteo-resultado').innerHTML = `
-                <p style="font-size:0.88rem; margin-bottom:0.3rem;">📦 Contados en la tienda: <strong>${nContados}</strong> · Disponibles en la app: <strong>${nDisponibles}</strong></p>
-                ${!eqConteoCambios.length ? '<p style="font-weight:600; color:var(--success);">✅ Todo cuadra: los disponibles de la app coinciden con el conteo.</p>' : ''}
-                ${hayCambios ? '<p style="font-size:0.8rem; color:var(--gray-600);">Revisa la lista y desmarca lo que no quieras cambiar. Los equipos en mantenimiento no se tocan.</p>' : ''}
-                ${seccion('✅ Se contaron: pasan a Disponible', 'disponible', c => `IMEI ${mantEsc(c.imei)} · en la app estaba: ${mantEsc(c.antes)}${aviso(c)}`)}
-                ${seccion('🔢 IMEI mal digitado: se corrige', 'imei', c => `En la app: ${mantEsc(c.imei)} → contado: <strong>${mantEsc(c.imeiNuevo)}</strong>${c.antes !== 'Disponible' ? ` · pasa de ${mantEsc(c.antes)} a Disponible` : ''}${aviso(c)}`)}
-                ${seccion('🔍 No se contaron: pasan a Por revisar', 'revisar', c => `IMEI ${mantEsc(c.imei)} · estaba Disponible en la app`)}
-                ${faltan.length ? `<div style="font-weight:600; font-size:0.88rem; margin:0.75rem 0 0.35rem;">➕ Contados que no están en la app (${faltan.length})</div>
+                <p style="font-size:0.88rem; margin-bottom:0.3rem;">📦 Disponibles en el Excel: <strong>${nContados}</strong> · Disponibles en la app: <strong>${nDisponibles}</strong></p>
+                ${!eqConteoCambios.length ? '<p style="font-weight:600; color:var(--success);">✅ Todo cuadra: los disponibles de la app coinciden con el Excel.</p>' : ''}
+                ${hayCambios ? '<p style="font-size:0.8rem; color:var(--gray-600);">Revisa la lista y desmarca lo que no quieras cambiar. Solo se corrigen los Disponibles.</p>' : ''}
+                ${seccion('✅ En el Excel están Disponibles: pasan a Disponible', 'disponible', c => `IMEI ${mantEsc(c.imei)} · en la app estaba: ${mantEsc(c.antes)}${aviso(c)}`)}
+                ${seccion('🔢 IMEI mal digitado: se corrige', 'imei', c => `En la app: ${mantEsc(c.imei)} → en el Excel: <strong>${mantEsc(c.imeiNuevo)}</strong>${c.aDisponible && c.antes !== 'Disponible' ? ` · pasa de ${mantEsc(c.antes)} a Disponible` : ''}${aviso(c)}`)}
+                ${muchos ? `<p style="font-size:0.8rem; color:var(--danger); margin-top:0.75rem;">⚠️ Hay ${revisar.length} Disponibles de la app que no vienen Disponibles en el Excel. ¿El archivo trae todos los equipos? Quedaron sin marcar: márcalos solo si de verdad no están.</p>` : ''}
+                ${seccion('🔍 No están Disponibles en el Excel: pasan a Por revisar', 'revisar', c => `IMEI ${mantEsc(c.imei)} · estaba Disponible en la app${c.enExcel ? ` · en el Excel: <strong>${mantEsc(c.enExcel)}</strong>` : ' · no viene en el Excel'}`)}
+                ${faltan.length ? `<div style="font-weight:600; font-size:0.88rem; margin:0.75rem 0 0.35rem;">➕ Disponibles en el Excel que no están en la app (${faltan.length})</div>
                     <div style="font-size:0.8rem; color:var(--gray-600); background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
                         ${faltan.map(c => `<div>• ${mantEsc(c.nombre)} (${mantEsc(c.imei)})</div>`).join('')}
                         <div style="margin-top:0.3rem;">Cárgalos con ⬆️ Cargar Excel.</div></div>` : ''}`;
@@ -8452,10 +8503,10 @@
                     if (c.tipo === 'imei') {
                         if (porImei.has(c.imeiNuevo)) return;   // el IMEI correcto ya existe: no se duplica
                         e.imei = c.imeiNuevo;
-                        e.estado = 'Disponible';
+                        if (c.aDisponible) e.estado = 'Disponible';
                         e.ultimoMov = `IMEI corregido: de ${c.imei} a ${c.imeiNuevo}`;
                         e.notas = eqAgregarNota(e, `IMEI anterior: ${c.imei}`);
-                        movs.push([c.imeiNuevo, eqNombre(e), 'IMEI corregido (conteo)', `De ${c.imei} a ${c.imeiNuevo}${c.antes !== 'Disponible' ? ` · ${c.antes} → Disponible` : ''}`]);
+                        movs.push([c.imeiNuevo, eqNombre(e), 'IMEI corregido (conteo)', `De ${c.imei} a ${c.imeiNuevo}${c.aDisponible && c.antes !== 'Disponible' ? ` · ${c.antes} → Disponible` : ''}`]);
                     } else {
                         const nuevo = c.tipo === 'revisar' ? 'Por revisar' : 'Disponible';
                         e.estado = nuevo;
