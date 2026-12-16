@@ -62,6 +62,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario y gastos con categorías y aprobaciones |
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
+| Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
+| Resumen del día      | `res…`           | Cifras del día con clave + permiso `ver_resumen` / administrador |
 
 ### Convenciones de naming ya en uso
 - Selector de prestadores en Remisiones: `prest-chips-list`, `item-prestado-por`, `prestadoresLista` (lista compartida).
@@ -132,6 +134,24 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   pendiente y "¡Gracias por su compra! 🙌". **Nunca** lleva costo, prestador, estado, notas ni NIT.
   `compTelefonoColombia` → `57` + celular de 10 dígitos que empieza por 3 (abre el chat directo); si no, `wa.me/?text=`
   para elegir el contacto (lo dice `comp-whatsapp-nota`).
+- **Buscar Remisión (Fase 4, `bsq…`)**: menú `menu-buscar` → `modulo-buscar`. Índice en IndexedDB **`imax_buscar`** (base
+  propia, almacenes `remisiones` por `nombre` y `meta`; no se toca la versión de `imax_cola`). `bsqResumen` guarda cada
+  `Remision-NNNN.json` con los mismos nombres de campo pero **sin costo, prestadoPor, estado ni notas de ítem**.
+  `bsqSincronizar` (al entrar y con 🔄; una a la vez) lista la carpeta con `modifiedTime` y solo baja lo nuevo o
+  modificado (6 a la vez), quita lo que ya no está y marca anuladas por el nombre `Remision-NNNN-ANULACION.json`
+  (carpeta `facturas`, y también `remisiones`). Nunca lanza error: sin internet o con la sesión vencida usa lo del
+  celular y lo dice en `bsq-estado`. `bsqFiltrar`: número (`3`, `#3`, `remisión 3`), cliente sin tildes (todas las
+  palabras), y con 3+ dígitos parte del NIT, teléfono o IMEI (ítems y retomas); máx. 50, más reciente primero. Detalle
+  `bsq-detalle-modal` (`bsqAbrirDetalle`, también desde el Resumen) con 📄 Abrir en Drive y 📲 WhatsApp
+  (`compEnviarWhatsApp`; oculto si está anulada). Fechas que se muestran / día de una remisión: `bsqFechaCorta` /
+  `bsqDiaDe` (hora de Colombia, sirve para las viejas en UTC).
+- **Resumen del día (Fase 4, `res…`)**: menú `menu-resumen` → `modulo-resumen`. Entra con asesor + clave
+  (`resEntrar`; la lista solo trae a quien `tienePermiso(n, 'ver_resumen')`, el administrador incluido). Usa el índice
+  de Buscar. `resDatosDelDia(dia)` (sin anuladas): ventas, vendido (`totalItems`), pagado (`totalPaid`; aparte lo que
+  está en financieras con `generaCobro`), por cobrar (saldo de clientes), equipos / accesorios / obsequios, recargos,
+  por medio y por asesor principal (barras `resHtmlBarras`), lista del día con anuladas tachadas y "Compartir por
+  WhatsApp" (`resMensaje`, sin costos). La sesión (`resAsesor`) se cierra con "Salir", al ir a otro módulo
+  (`mostrarModulo` llama `resCerrarSesion(true)`) o tras `RES_INACTIVO_MS` (5 min) en segundo plano, y borra lo pintado.
 - **Borrador de remisión (`borrador…`)**: el formulario se guarda en IndexedDB (`imax_cola`, almacén `borradores`, id
   `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
   y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);

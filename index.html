@@ -878,6 +878,41 @@
         .comp-btn-whatsapp { width: 100%; margin-top: 1rem; background: #25D366; color: white; font-weight: 700; }
         .comp-btn-whatsapp:active { background: #1ebe5a; }
         .comp-nota { font-size: 0.8rem; color: var(--gray-500); margin-top: 0.35rem; }
+        /* Fase 4: Buscar Remisión (bsq-) y Resumen del día (res-) */
+        .bsq-estado { font-size: 0.8rem; color: var(--gray-600); min-height: 1rem; }
+        .bsq-conteo { font-size: 0.8rem; color: var(--gray-500); margin: 0 0 0.5rem 0.25rem; }
+        .bsq-vacio { text-align: center; color: var(--gray-600); font-size: 0.9rem; }
+        .bsq-item { background: white; border: 1px solid var(--gray-200); border-radius: 10px; padding: 0.7rem 0.8rem; margin-bottom: 0.5rem; cursor: pointer; }
+        .bsq-item:active { background: var(--gray-50); }
+        .bsq-item-fila { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .bsq-fecha { font-size: 0.8rem; color: var(--gray-500); }
+        .bsq-total { margin-left: auto; font-weight: 700; color: var(--success); }
+        .bsq-cliente { font-weight: 600; margin-top: 0.2rem; overflow-wrap: anywhere; }
+        .bsq-sub { font-size: 0.8rem; color: var(--gray-600); margin-top: 0.15rem; overflow-wrap: anywhere; }
+        .bsq-tag-anulada { background: var(--danger); color: white; font-size: 0.7rem; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 6px; }
+        .bsq-anulada .bsq-cliente, .bsq-anulada .bsq-total, .bsq-anulada .bsq-sub { text-decoration: line-through; color: var(--gray-500); }
+        .bsq-det-anulada { background: #fee2e2; color: #991b1b; border-radius: 8px; padding: 0.6rem 0.75rem; font-weight: 600; margin-bottom: 0.75rem; }
+        .bsq-det-bloque { background: var(--gray-50); border-radius: 8px; padding: 0.6rem 0.75rem; }
+        .bsq-det-fila { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.2rem 0; font-size: 0.9rem; }
+        .bsq-det-fila span { color: var(--gray-600); flex-shrink: 0; }
+        .bsq-det-fila strong { text-align: right; overflow-wrap: anywhere; }
+        .bsq-det-titulo { font-weight: 700; margin: 0.85rem 0 0.35rem; }
+        .bsq-det-lista { margin: 0 0 0 1.2rem; padding: 0; font-size: 0.9rem; }
+        .bsq-det-lista li { margin-bottom: 0.35rem; overflow-wrap: anywhere; }
+        .bsq-det-sub { font-size: 0.8rem; color: var(--gray-600); }
+        .bsq-det-totales { margin-top: 0.85rem; border: 1px solid var(--gray-200); }
+        .bsq-det-saldo strong { color: var(--danger); }
+        .bsq-det-obs { white-space: pre-wrap; font-size: 0.9rem; background: var(--gray-50); border-radius: 8px; padding: 0.6rem 0.75rem; overflow-wrap: anywhere; }
+        .res-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+        .res-tile { background: var(--gray-50); border-radius: 10px; padding: 0.6rem 0.7rem; }
+        .res-tile-t { font-size: 0.78rem; color: var(--gray-600); }
+        .res-tile-v { font-size: 1.15rem; font-weight: 800; color: var(--gray-800); overflow-wrap: anywhere; }
+        .res-tile-x { font-size: 0.72rem; color: var(--gray-500); margin-top: 0.1rem; }
+        .res-barra { margin-bottom: 0.55rem; }
+        .res-barra-texto { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.88rem; margin-bottom: 0.2rem; }
+        .res-barra-texto small { color: var(--gray-500); }
+        .res-barra-fondo { background: var(--gray-100, #f3f4f6); border-radius: 6px; height: 10px; overflow: hidden; }
+        .res-barra-relleno { background: var(--primary); height: 100%; border-radius: 6px; }
     </style>
 </head>
 <body>
@@ -916,6 +951,8 @@
                 <button class="menu-item" id="menu-ingresos" onclick="mostrarModulo('ingresos')">📥 Ingresos Pendientes</button>
                 <button class="menu-item" id="menu-gastos" onclick="mostrarModulo('gastos')">📦 Inventario</button>
                 <button class="menu-item" id="menu-equipos" onclick="mostrarModulo('equipos')">📱 Equipos</button>
+                <button class="menu-item" id="menu-buscar" onclick="mostrarModulo('buscar')">🔎 Buscar Remisión</button>
+                <button class="menu-item" id="menu-resumen" onclick="mostrarModulo('resumen')">📊 Resumen del día</button>
                 <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
                 <button class="menu-item" id="menu-anular" onclick="mostrarAnular()">❌ Anular Remisión</button>
             </div>
@@ -2370,6 +2407,69 @@
             <div id="eq-filtros" style="display:flex; flex-wrap:wrap; gap:0.35rem;"></div>
         </div>
         <div id="eq-contenido"></div>
+    </div>
+
+    <!-- Fase 4: Buscar Remisión (bsq…). Índice local en el celular (IndexedDB imax_buscar). -->
+    <div class="container" id="modulo-buscar" style="display:none;">
+        <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.75rem;">
+                <div class="card-title" style="margin:0;">🔎 Buscar Remisión</div>
+                <button class="btn btn-secondary" id="bsq-btn-actualizar" style="width:auto; padding:0.5rem 0.8rem; font-size:0.82rem;" onclick="bsqSincronizar(true)">🔄 Actualizar</button>
+            </div>
+            <div class="form-group" style="margin-bottom:0.5rem;">
+                <input type="search" id="bsq-texto" placeholder="Número, cliente, NIT, teléfono o IMEI" autocomplete="off" oninput="bsqBuscar()">
+            </div>
+            <div id="bsq-estado" class="bsq-estado"></div>
+        </div>
+        <div id="bsq-resultados"></div>
+    </div>
+
+    <!-- Fase 4: Resumen del día (res…). Solo con clave y permiso administrador o ver_resumen. -->
+    <div class="container" id="modulo-resumen" style="display:none;">
+        <div class="card" id="res-ingreso">
+            <div class="card-title">📊 Resumen del día</div>
+            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Se necesita el permiso de administrador o <strong>ver_resumen</strong>.</p>
+            <div class="form-group">
+                <label>Asesor</label>
+                <select id="res-auth-asesor"><option value="">Seleccione...</option></select>
+            </div>
+            <div class="form-group">
+                <label>Clave *</label>
+                <input type="password" id="res-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+            </div>
+            <button class="btn btn-primary" id="res-btn-entrar" onclick="resEntrar()">🔓 Entrar</button>
+        </div>
+        <div id="res-panel" style="display:none;">
+            <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                    <div class="card-title" style="margin:0;">📊 Resumen del día</div>
+                    <button class="btn btn-secondary" style="width:auto; padding:0.45rem 0.8rem; font-size:0.82rem;" onclick="resCerrarSesion()">🔒 Salir</button>
+                </div>
+                <div id="res-quien" class="bsq-estado" style="margin:0.35rem 0 0.75rem;"></div>
+                <div style="display:flex; gap:0.5rem; align-items:center;">
+                    <input type="date" id="res-fecha" style="flex:1;" onchange="resCalcular()">
+                    <button class="btn btn-secondary" style="width:auto; padding:0.55rem 0.8rem; font-size:0.82rem;" onclick="resIrHoy()">Hoy</button>
+                    <button class="btn btn-secondary" id="res-btn-actualizar" style="width:auto; padding:0.55rem 0.8rem; font-size:0.82rem;" onclick="resActualizar(true)">🔄</button>
+                </div>
+                <div id="res-estado" class="bsq-estado" style="margin-top:0.5rem;"></div>
+            </div>
+            <div id="res-contenido"></div>
+        </div>
+    </div>
+
+    <!-- Fase 4: detalle de una remisión (lo usan Buscar Remisión y Resumen del día) -->
+    <div id="bsq-detalle-modal" class="modal">
+        <div class="modal-content" style="max-width:520px;">
+            <div class="modal-header">
+                <h3 id="bsq-detalle-titulo">Remisión</h3>
+                <button class="modal-close" onclick="bsqCerrarDetalle()">×</button>
+            </div>
+            <div id="bsq-detalle-cuerpo"></div>
+            <div style="display:flex; gap:0.5rem; margin-top:1rem;">
+                <a id="bsq-detalle-drive" class="btn btn-secondary" style="text-decoration:none;" href="#" target="_blank" rel="noopener">📄 Abrir en Drive</a>
+                <button id="bsq-detalle-whatsapp" class="btn comp-btn-whatsapp" style="margin-top:0;" onclick="bsqEnviarWhatsApp()">📲 WhatsApp</button>
+            </div>
+        </div>
     </div>
 
     <!-- Equipos: acceso de administrador -->
@@ -5435,10 +5535,13 @@
         function compEnviarWhatsApp(doc) {
             const v = doc || compUltimaVenta;
             if (!v) { mostrarToast('⚠️ No hay una venta para enviar'); return; }
-            const url = compUrlWhatsApp(v);
+            compAbrirUrl(compUrlWhatsApp(v));
+        }
+
+        // Abre WhatsApp en otra ventana; si el navegador la bloquea, con un enlace normal (no saca de la app).
+        function compAbrirUrl(url) {
             const w = window.open(url, '_blank');
             if (!w) {
-                // Ventana bloqueada: abrir con un enlace normal (no saca de la app).
                 const a = document.createElement('a');
                 a.href = url; a.target = '_blank'; a.rel = 'noopener';
                 document.body.appendChild(a); a.click(); a.remove();
@@ -5611,9 +5714,10 @@
             document.getElementById('dropdown-menu').classList.toggle('show');
         }
 
-        const MODULOS = ['remisiones', 'mantenimientos', 'garantias', 'prestadores', 'ingresos', 'gastos', 'equipos'];
+        const MODULOS = ['remisiones', 'mantenimientos', 'garantias', 'prestadores', 'ingresos', 'gastos', 'equipos', 'buscar', 'resumen'];
 
         function mostrarModulo(modulo) {
+            if (modulo !== 'resumen') { try { resCerrarSesion(true); } catch (e) { /* nunca frena el menú */ } }
             document.getElementById('main-content').style.display = 'none';
             MODULOS.forEach(m => {
                 const el = document.getElementById(`modulo-${m}`);
@@ -5635,6 +5739,8 @@
             if (modulo === 'garantias') setTimeout(() => garIniciarFirma(), 100);
             if (modulo === 'ingresos') ingInicializar();
             if (modulo === 'equipos') eqInicializar();
+            if (modulo === 'buscar') bsqInicializar();
+            if (modulo === 'resumen') resInicializar();
             if (modulo === 'gastos') {
                 gasInicializar();
                 setTimeout(() => gasPoblarSelectAsesor(), 300);
@@ -8791,6 +8897,584 @@
                 invDecidiendo = false;
                 botones.forEach(b => b.disabled = false);
             }
+        }
+
+        // ============= BUSCAR REMISIÓN (Fase 4, prefijo bsq…) =============
+        // Índice de las remisiones en el celular: IndexedDB `imax_buscar` (base propia, así la cola no cambia de
+        // versión). Guarda un resumen de cada Remision-NNNN.json SIN costo, prestador ni notas de los ítems. Al
+        // actualizar solo baja de Drive lo nuevo o modificado (id + modifiedTime) y quita lo que ya no está. Las
+        // anuladas salen de los nombres Remision-NNNN-ANULACION.json (carpeta de facturas, donde las deja
+        // procesarAnulacion; también se miran en la de remisiones). Sin IndexedDB funciona solo en memoria.
+        const BSQ_DB_NOMBRE = 'imax_buscar';
+        const BSQ_MAX_RESULTADOS = 50;
+        const BSQ_DESCARGAS_A_LA_VEZ = 6;
+        let bsqDbPromesa = null;
+        let bsqCargaPromesa = null;
+        let bsqIndice = new Map();         // 'Remision-NNNN' → resumen
+        let bsqAnuladas = new Map();       // número → { fileId, fecha }
+        let bsqSincronizando = null;       // promesa de la actualización en curso
+        let bsqUltimaSync = 0;
+        let bsqDetalleActual = null;
+
+        function bsqAbrirDB() {
+            if (bsqDbPromesa) return bsqDbPromesa;
+            bsqDbPromesa = new Promise(resolve => {
+                try {
+                    if (!window.indexedDB) { resolve(null); return; }
+                    const req = indexedDB.open(BSQ_DB_NOMBRE, 1);
+                    req.onupgradeneeded = () => {
+                        const db = req.result;
+                        if (!db.objectStoreNames.contains('remisiones')) db.createObjectStore('remisiones', { keyPath: 'nombre' });
+                        if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'id' });
+                    };
+                    req.onsuccess = () => { const db = req.result; db.onversionchange = () => db.close(); resolve(db); };
+                    req.onerror = () => resolve(null);
+                    req.onblocked = () => resolve(null);
+                } catch (e) { resolve(null); }
+            });
+            return bsqDbPromesa;
+        }
+
+        // Transacción sobre el índice; sin IndexedDB no hace nada (queda en memoria).
+        async function bsqTx(almacen, modo, fn) {
+            const db = await bsqAbrirDB();
+            if (!db) return undefined;
+            return new Promise((resolve, reject) => {
+                let req;
+                try {
+                    const tx = db.transaction(almacen, modo);
+                    req = fn(tx.objectStore(almacen));
+                    tx.oncomplete = () => resolve(req ? req.result : undefined);
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                } catch (e) { reject(e); }
+            });
+        }
+
+        function bsqCargarLocal() {
+            if (bsqCargaPromesa) return bsqCargaPromesa;
+            bsqCargaPromesa = (async () => {
+                try {
+                    const lista = (await bsqTx('remisiones', 'readonly', s => s.getAll())) || [];
+                    lista.forEach(r => { if (!bsqIndice.has(r.nombre)) bsqIndice.set(r.nombre, r); });
+                    const an = await bsqTx('meta', 'readonly', s => s.get('anuladas'));
+                    if (an && Array.isArray(an.lista) && !bsqAnuladas.size) bsqAnuladas = new Map(an.lista);
+                    const sy = await bsqTx('meta', 'readonly', s => s.get('sync'));
+                    if (sy && sy.fecha && !bsqUltimaSync) bsqUltimaSync = sy.fecha;
+                } catch (e) { console.error('Buscar: no se pudo leer el índice del celular:', e); }
+            })();
+            return bsqCargaPromesa;
+        }
+
+        function bsqNormalizar(s) {
+            return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        }
+        function bsqDigitos(s) { return String(s == null ? '' : s).replace(/\D/g, ''); }
+
+        // Resumen de una remisión para el índice (mismos nombres de campo del JSON; sin costo, prestador ni notas).
+        function bsqResumen(doc, archivo) {
+            doc = doc || {};
+            const numero = parseInt((archivo.name.match(/^Remision-(\d+)\.json$/) || [])[1], 10) || Number(doc.numero) || 0;
+            const items = (Array.isArray(doc.items) ? doc.items : []).map(i => ({
+                descripcion: i.descripcion || '', cantidad: Number(i.cantidad) || 1, valor: Number(i.valor) || 0,
+                total: Number(i.total != null ? i.total : (Number(i.cantidad) || 1) * (Number(i.valor) || 0)) || 0,
+                imei: i.imei || '', tipo: i.tipo || '', codigo: i.codigo || '', obsequio: !!i.obsequio
+            }));
+            const payments = (Array.isArray(doc.payments) ? doc.payments : []).map(p => {
+                const r = { method: p.method || '', amount: Number(p.amount) || 0, reference: p.reference || '',
+                            recargoPct: Number(p.recargoPct) || 0, recargoMonto: Number(p.recargoMonto) || 0,
+                            recargoForma: p.recargoForma || null };
+                if (p.cupoUsado) r.cupoUsado = Number(p.cupoUsado) || 0;
+                if (p.retomaItem) r.retomaItem = { descripcion: p.retomaItem.descripcion || '', cantidad: Number(p.retomaItem.cantidad) || 1,
+                    valor: Number(p.retomaItem.valor) || 0, imei: p.retomaItem.imei || '', estado: p.retomaItem.estado || '' };
+                return r;
+            });
+            const suma = (lista, campo) => lista.reduce((s, x) => s + (Number(x[campo]) || 0), 0);
+            return {
+                nombre: `Remision-${String(numero).padStart(4, '0')}`, numero, fileId: archivo.id,
+                modificado: archivo.modifiedTime || '', fecha: doc.fecha || archivo.createdTime || '',
+                asesor: doc.asesor || '',
+                colaboradores: (Array.isArray(doc.colaboradores) ? doc.colaboradores : [])
+                    .map(c => (c && c.nombre) || c).filter(c => typeof c === 'string' && c),
+                cliente: doc.cliente || '', nit: doc.nit || '', telefono: doc.telefono || '',
+                direccion: doc.direccion || '', email: doc.email || '', observaciones: doc.observaciones || '',
+                items, payments,
+                totalItems: doc.totalItems != null ? Number(doc.totalItems) || 0 : suma(items, 'total'),
+                totalPaid: doc.totalPaid != null ? Number(doc.totalPaid) || 0 : suma(payments, 'amount'),
+                totalRecargos: doc.totalRecargos != null ? Number(doc.totalRecargos) || 0 : suma(payments, 'recargoMonto')
+            };
+        }
+
+        function bsqEsAnulada(r) { return !!(r && bsqAnuladas.has(r.numero)); }
+
+        // Día de la remisión en hora de Colombia ('AAAA-MM-DD'), también para las viejas guardadas en UTC.
+        function bsqDiaDe(r) {
+            const d = new Date(r && r.fecha);
+            return isNaN(d.getTime()) ? '' : fechaLocalDia(d);
+        }
+
+        // 'DD/MM/AAAA' en hora de Colombia, sin importar la zona horaria del celular.
+        function bsqFechaCorta(iso) {
+            const d = new Date(iso);
+            return isNaN(d.getTime()) ? '' : fechaLocalDia(d).split('-').reverse().join('/');
+        }
+
+        async function bsqListarArchivos(carpeta, texto) {
+            const archivos = [];
+            let pageToken;
+            do {
+                const r = await gapi.client.drive.files.list({
+                    q: `'${carpeta}' in parents and trashed=false and name contains '${colaEscaparQ(texto)}'`,
+                    fields: 'nextPageToken, files(id, name, modifiedTime, createdTime)', pageSize: 1000, pageToken
+                });
+                archivos.push(...(r.result.files || []));
+                pageToken = r.result.nextPageToken;
+            } while (pageToken);
+            return archivos;
+        }
+
+        async function bsqDescargar(fileId) {
+            const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+                { headers: { 'Authorization': 'Bearer ' + accessToken } });
+            if (r.status === 401) { try { sesionMostrarAviso(true); } catch (e) { /* sin aviso */ } throw { status: 401 }; }
+            if (!r.ok) throw new Error(`Drive respondió ${r.status}`);
+            return await r.json();
+        }
+
+        function bsqPintarEstado(texto) {
+            ['bsq-estado', 'res-estado'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = texto; });
+        }
+
+        function bsqHora(ms) {
+            try { return new Date(ms).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' }); }
+            catch (e) { return ''; }
+        }
+
+        // Vuelve a pintar lo que esté a la vista con el índice actual.
+        function bsqRefrescarVistas() {
+            const b = document.getElementById('modulo-buscar');
+            if (b && b.style.display !== 'none') bsqBuscar();
+            const p = document.getElementById('res-panel');
+            if (resAsesor && p && p.style.display !== 'none') resCalcular();
+        }
+
+        // Trae de Drive lo nuevo o modificado. Nunca lanza error: si falla, se sigue usando lo del celular.
+        function bsqSincronizar(manual) {
+            if (bsqSincronizando) return bsqSincronizando;
+            bsqSincronizando = (async () => {
+                const btn = document.getElementById('bsq-btn-actualizar');
+                if (btn) btn.disabled = true;
+                await bsqCargarLocal();
+                try {
+                    if (!accessToken) { bsqPintarEstado(`🔐 Entra con Google para actualizar. En el celular: ${bsqIndice.size} remisiones.`); return; }
+                    bsqPintarEstado('🔄 Revisando las remisiones en Drive…');
+                    const archivos = await bsqListarArchivos(FOLDER_IDS.remisiones, 'Remision-');
+                    let anulaciones = archivos.filter(f => /^Remision-\d+-ANULACION\.json$/.test(f.name));
+                    if (FOLDER_IDS.facturas && FOLDER_IDS.facturas !== FOLDER_IDS.remisiones) {
+                        anulaciones = anulaciones.concat((await bsqListarArchivos(FOLDER_IDS.facturas, 'Remision-'))
+                            .filter(f => /^Remision-\d+-ANULACION\.json$/.test(f.name)));
+                    }
+                    // Una sola copia por nombre (la más antigua) y solo Remision-NNNN.json.
+                    const enDrive = new Map();
+                    archivos.filter(f => /^Remision-\d+\.json$/.test(f.name)).forEach(f => {
+                        const nombre = `Remision-${String(parseInt(f.name.slice(9), 10)).padStart(4, '0')}`;
+                        const ya = enDrive.get(nombre);
+                        if (!ya || String(f.createdTime || '') < String(ya.createdTime || '')) enDrive.set(nombre, f);
+                    });
+                    const pendientes = [...enDrive.entries()].filter(([nombre, f]) => {
+                        const r = bsqIndice.get(nombre);
+                        return !r || r.fileId !== f.id || r.modificado !== (f.modifiedTime || '');
+                    }).map(([, f]) => f);
+
+                    // Descargar de a varios a la vez; guardar en el celular por lotes.
+                    let i = 0, hechos = 0, fallos = 0, sinSesion = false;
+                    const lote = [];
+                    const guardarLote = async () => {
+                        const recs = lote.splice(0);
+                        if (!recs.length) return;
+                        try { await bsqTx('remisiones', 'readwrite', s => { recs.forEach(r => s.put(r)); }); }
+                        catch (e) { console.error('Buscar: no se pudo guardar en el celular:', e); }
+                    };
+                    const trabajador = async () => {
+                        while (i < pendientes.length && !sinSesion) {
+                            const f = pendientes[i++];
+                            try {
+                                const r = bsqResumen(await bsqDescargar(f.id), f);
+                                bsqIndice.set(r.nombre, r);
+                                lote.push(r);
+                            } catch (e) {
+                                if (e && e.status === 401) sinSesion = true;
+                                else { fallos++; console.error('Buscar: no se pudo leer', f.name, e); }
+                            }
+                            hechos++;
+                            if (hechos % 25 === 0) {
+                                bsqPintarEstado(`🔄 Actualizando el índice: ${hechos} de ${pendientes.length} remisiones…`);
+                                await guardarLote();
+                                bsqRefrescarVistas();
+                            }
+                        }
+                    };
+                    if (pendientes.length) bsqPintarEstado(`🔄 Actualizando el índice: 0 de ${pendientes.length} remisiones…`);
+                    await Promise.all(Array.from({ length: Math.min(BSQ_DESCARGAS_A_LA_VEZ, pendientes.length) }, trabajador));
+                    await guardarLote();
+
+                    // Lo que ya no está en Drive sale del índice (solo con la lista completa).
+                    const sobran = [...bsqIndice.keys()].filter(n => !enDrive.has(n));
+                    sobran.forEach(n => bsqIndice.delete(n));
+                    if (sobran.length) {
+                        try { await bsqTx('remisiones', 'readwrite', s => { sobran.forEach(n => s.delete(n)); }); }
+                        catch (e) { console.error(e); }
+                    }
+                    bsqAnuladas = new Map(anulaciones.map(f => [parseInt(f.name.slice(9), 10), { fileId: f.id, fecha: f.createdTime || '' }]));
+                    try {
+                        await bsqTx('meta', 'readwrite', s => {
+                            s.put({ id: 'anuladas', lista: [...bsqAnuladas] });
+                            if (!sinSesion) s.put({ id: 'sync', fecha: Date.now() });
+                        });
+                    } catch (e) { console.error(e); }
+
+                    if (sinSesion) {
+                        bsqPintarEstado(`🔐 La sesión de Google venció: renuévala y toca 🔄. En el celular: ${bsqIndice.size} remisiones.`);
+                    } else {
+                        bsqUltimaSync = Date.now();
+                        bsqPintarEstado(`✅ ${bsqIndice.size} remisiones en el celular · actualizado ${bsqHora(bsqUltimaSync)}` +
+                            (fallos ? ` · ⚠️ ${fallos} no se pudieron leer (se reintentan al actualizar)` : ''));
+                    }
+                } catch (error) {
+                    console.error('Buscar: no se pudo actualizar el índice:', error);
+                    bsqPintarEstado(`${colaMotivo(error)}: se muestra lo guardado en el celular (${bsqIndice.size} remisiones` +
+                        (bsqUltimaSync ? `, actualizado ${bsqHora(bsqUltimaSync)}` : '') + ').');
+                    if (manual) mostrarToast('⚠️ No se pudo actualizar desde Drive');
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
+            })().finally(() => { bsqSincronizando = null; bsqRefrescarVistas(); });
+            return bsqSincronizando;
+        }
+
+        async function bsqInicializar() {
+            await bsqCargarLocal();
+            bsqBuscar();
+            bsqSincronizar(false);   // al entrar siempre revisa Drive: solo baja lo nuevo o modificado
+        }
+
+        // Número, cliente (sin importar tildes ni mayúsculas), NIT, teléfono o parte del IMEI. Más reciente primero.
+        function bsqFiltrar(texto) {
+            const todos = [...bsqIndice.values()].sort((a, b) => b.numero - a.numero);
+            const t = bsqNormalizar(texto);
+            if (!t) return todos;
+            const porNumero = t.match(/^(?:remision\s*-?\s*|#\s*)(\d+)$/);
+            if (porNumero) return todos.filter(r => r.numero === parseInt(porNumero[1], 10));
+            if (/^[\d\s.\-+()#]+$/.test(t)) {
+                const dig = bsqDigitos(t);
+                if (!dig) return [];
+                const n = parseInt(dig, 10);
+                const exacta = todos.filter(r => r.numero === n);
+                const otras = dig.length < 3 ? [] : todos.filter(r => r.numero !== n && (
+                    bsqDigitos(r.nit).includes(dig) || bsqDigitos(r.telefono).includes(dig) ||
+                    r.items.some(i => bsqDigitos(i.imei).includes(dig)) ||
+                    r.payments.some(p => p.retomaItem && bsqDigitos(p.retomaItem.imei).includes(dig))));
+                return exacta.concat(otras);
+            }
+            const palabras = t.split(/\s+/).filter(Boolean);
+            return todos.filter(r => { const c = bsqNormalizar(r.cliente); return palabras.every(p => c.includes(p)); });
+        }
+
+        function bsqBuscar() {
+            const cont = document.getElementById('bsq-resultados');
+            if (!cont) return;
+            const input = document.getElementById('bsq-texto');
+            const texto = input ? input.value : '';
+            const lista = bsqFiltrar(texto);
+            if (!bsqIndice.size) {
+                cont.innerHTML = `<div class="card bsq-vacio">${bsqSincronizando ? '⏳ Armando el índice de remisiones…' : 'Todavía no hay remisiones en el celular. Toca 🔄 Actualizar.'}</div>`;
+                return;
+            }
+            if (!lista.length) { cont.innerHTML = '<div class="card bsq-vacio">🔎 No se encontró ninguna remisión con esa búsqueda.</div>'; return; }
+            const vista = lista.slice(0, BSQ_MAX_RESULTADOS);
+            const encabezado = texto.trim()
+                ? `${lista.length} resultado${lista.length === 1 ? '' : 's'}${lista.length > vista.length ? ` · se muestran los ${vista.length} más recientes` : ''}`
+                : `Las ${vista.length} remisiones más recientes`;
+            cont.innerHTML = `<div class="bsq-conteo">${encabezado}</div>` + vista.map(bsqHtmlFila).join('');
+        }
+
+        function bsqHtmlFila(r) {
+            const anulada = bsqEsAnulada(r);
+            const nombres = r.items.map(i => compDescripcion(i));
+            const prod = nombres.slice(0, 2).join(' · ') + (nombres.length > 2 ? ` · +${nombres.length - 2}` : '');
+            return `<div class="bsq-item${anulada ? ' bsq-anulada' : ''}" data-nombre="${escHtml(r.nombre)}" onclick="bsqAbrirDetalle(this.dataset.nombre)">
+                <div class="bsq-item-fila">
+                    <strong>#${escHtml(r.nombre.slice(9))}</strong>
+                    <span class="bsq-fecha">${escHtml(bsqFechaCorta(r.fecha))}</span>
+                    ${anulada ? '<span class="bsq-tag-anulada">ANULADA</span>' : ''}
+                    <span class="bsq-total">${formatMoney(r.totalItems)}</span>
+                </div>
+                <div class="bsq-cliente">${escHtml(r.cliente || '-')}</div>
+                <div class="bsq-sub">${escHtml(prod || 'Sin ítems')}${r.asesor ? ' · ' + escHtml(r.asesor) : ''}</div>
+            </div>`;
+        }
+
+        function bsqAbrirDetalle(nombre) {
+            const r = bsqIndice.get(nombre);
+            if (!r) { mostrarToast('⚠️ No se encontró esa remisión en el celular'); return; }
+            bsqDetalleActual = r;
+            const anulada = bsqEsAnulada(r);
+            const fila = (k, v) => v ? `<div class="bsq-det-fila"><span>${k}</span><strong>${escHtml(v)}</strong></div>` : '';
+            const items = r.items.map(i => {
+                const cant = i.cantidad > 1 ? `${i.cantidad} × ` : '';
+                return `<li>${i.obsequio ? '🎁 ' : ''}${escHtml(cant + compDescripcion(i))} — <strong>${i.obsequio ? 'Obsequio' : formatMoney(i.total)}</strong>` +
+                    (i.imei ? `<div class="bsq-det-sub">IMEI: ${escHtml(i.imei)}</div>` : '') + '</li>';
+            }).join('');
+            const pagos = r.payments.map(p => {
+                let nombreMedio = compNombreMedio(p.method);
+                if (p.method === 'otro' && p.reference) nombreMedio += ` (${p.reference})`;
+                let extra = '';
+                if (p.recargoMonto > 0) {
+                    extra += p.recargoForma === 'descontado' && p.cupoUsado
+                        ? `<div class="bsq-det-sub">Cupo usado ${formatMoney(p.cupoUsado)} − recargo ${p.recargoPct}% (${formatMoney(p.recargoMonto)})</div>`
+                        : `<div class="bsq-det-sub">+ Recargo ${p.recargoPct}%: ${formatMoney(p.recargoMonto)}${p.recargoForma ? ' · ' + escHtml(recFormaLabel(p.recargoForma)) : ''}</div>`;
+                }
+                if (p.retomaItem) extra += `<div class="bsq-det-sub">📱 ${escHtml(p.retomaItem.descripcion)}${p.retomaItem.imei ? ' · IMEI: ' + escHtml(p.retomaItem.imei) : ''}</div>`;
+                return `<li>${escHtml(nombreMedio)}: <strong>${formatMoney(p.amount)}</strong>${extra}</li>`;
+            }).join('');
+            const saldo = r.totalItems - r.totalPaid;
+            const an = bsqAnuladas.get(r.numero);
+            document.getElementById('bsq-detalle-titulo').textContent = `🧾 Remisión ${r.nombre.slice(9)}`;
+            document.getElementById('bsq-detalle-cuerpo').innerHTML = `
+                ${anulada ? `<div class="bsq-det-anulada">❌ Remisión ANULADA${an && an.fecha ? ' el ' + escHtml(bsqFechaCorta(an.fecha)) : ''}. No cuenta en el resumen.</div>` : ''}
+                <div class="bsq-det-bloque">
+                    ${fila('📅 Fecha', r.fecha ? compFechaHora(r.fecha) : '')}
+                    ${fila('🙋 Asesor', [r.asesor, ...r.colaboradores].filter(Boolean).join(', '))}
+                    ${fila('👤 Cliente', r.cliente)}
+                    ${fila('🪪 NIT/CC', r.nit)}
+                    ${fila('📞 Teléfono', r.telefono)}
+                    ${fila('📍 Dirección', r.direccion)}
+                    ${fila('✉️ Correo', r.email)}
+                </div>
+                <div class="bsq-det-titulo">Productos</div>
+                <ul class="bsq-det-lista">${items || '<li>Sin ítems</li>'}</ul>
+                <div class="bsq-det-titulo">Pagos</div>
+                <ul class="bsq-det-lista">${pagos || '<li>Sin pagos</li>'}</ul>
+                <div class="bsq-det-bloque bsq-det-totales">
+                    <div class="bsq-det-fila"><span>Total de la venta</span><strong>${formatMoney(r.totalItems)}</strong></div>
+                    <div class="bsq-det-fila"><span>Total pagado</span><strong>${formatMoney(r.totalPaid)}</strong></div>
+                    ${r.totalRecargos > 0 ? `<div class="bsq-det-fila"><span>Recargos (aparte)</span><strong>${formatMoney(r.totalRecargos)}</strong></div>` : ''}
+                    ${saldo > 0 ? `<div class="bsq-det-fila bsq-det-saldo"><span>Saldo pendiente</span><strong>${formatMoney(saldo)}</strong></div>` : ''}
+                </div>
+                ${r.observaciones ? `<div class="bsq-det-titulo">Observaciones</div><div class="bsq-det-obs">${escHtml(r.observaciones)}</div>` : ''}`;
+            const drive = document.getElementById('bsq-detalle-drive');
+            drive.href = `https://drive.google.com/file/d/${encodeURIComponent(r.fileId)}/view`;
+            document.getElementById('bsq-detalle-whatsapp').style.display = anulada ? 'none' : '';
+            document.getElementById('bsq-detalle-modal').classList.add('active');
+        }
+
+        function bsqCerrarDetalle() {
+            document.getElementById('bsq-detalle-modal').classList.remove('active');
+            bsqDetalleActual = null;
+        }
+
+        function bsqEnviarWhatsApp() {
+            if (!bsqDetalleActual || bsqEsAnulada(bsqDetalleActual)) return;
+            compEnviarWhatsApp(bsqDetalleActual);
+        }
+
+        // ============= RESUMEN DEL DÍA (Fase 4, prefijo res…) =============
+        // Entra con asesor + clave y permiso administrador o ver_resumen (tienePermiso). Usa el índice de Buscar
+        // Remisión. La sesión se cierra al ir a otro módulo, con "Salir" o tras 5 min con la app en segundo plano.
+        const RES_INACTIVO_MS = 5 * 60 * 1000;
+        let resAsesor = null;
+        let resOcultoDesde = 0;
+        let resTemporizador = null;
+
+        function resInicializar() {
+            if (resAsesor) { resMostrarPanel(); return; }
+            resPintarIngreso();
+            if (!Object.keys(clavesAsesores).length && accessToken) cargarClavesAsesores().then(resPintarIngreso).catch(() => {});
+        }
+
+        function resPintarIngreso() {
+            const ingreso = document.getElementById('res-ingreso');
+            const panel = document.getElementById('res-panel');
+            if (ingreso) ingreso.style.display = '';
+            if (panel) panel.style.display = 'none';
+            const sel = document.getElementById('res-auth-asesor');
+            if (!sel) return;
+            const con = Object.keys(clavesAsesores).sort().filter(n => tienePermiso(n, 'ver_resumen'));
+            sel.innerHTML = '<option value="">Seleccione...</option>' + con.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+            const clave = document.getElementById('res-auth-clave');
+            if (clave) clave.value = '';
+        }
+
+        function resEntrar() {
+            const nombre = document.getElementById('res-auth-asesor').value;
+            const claveEl = document.getElementById('res-auth-clave');
+            const clave = claveEl.value;
+            if (!nombre) { valMarcarCampo('res-auth-asesor', 'Selecciona quién entra'); return; }
+            if (!clave) { valMarcarCampo('res-auth-clave', 'Escribe la clave'); return; }
+            if (clavesAsesores[nombre] !== clave) { claveEl.value = ''; mostrarToast('❌ Clave incorrecta'); return; }
+            if (!tienePermiso(nombre, 'ver_resumen')) { mostrarToast('❌ No tiene permiso para ver el resumen'); return; }
+            claveEl.value = '';
+            resAsesor = nombre;
+            resMostrarPanel();
+        }
+
+        async function resMostrarPanel() {
+            document.getElementById('res-ingreso').style.display = 'none';
+            document.getElementById('res-panel').style.display = '';
+            document.getElementById('res-quien').textContent = `👤 ${resAsesor} · se cierra al salir de aquí o tras 5 min fuera de la app`;
+            const f = document.getElementById('res-fecha');
+            if (!f.value) f.value = fechaLocalDia();
+            await bsqCargarLocal();
+            resCalcular();
+            resActualizar();
+        }
+
+        async function resActualizar(manual) {
+            const btn = document.getElementById('res-btn-actualizar');
+            if (btn) btn.disabled = true;
+            try { await bsqSincronizar(!!manual); } finally { if (btn) btn.disabled = false; }
+            if (resAsesor) resCalcular();
+        }
+
+        function resIrHoy() {
+            document.getElementById('res-fecha').value = fechaLocalDia();
+            resCalcular();
+        }
+
+        // Cierra la sesión del resumen y borra lo que mostraba. `silencioso`: sin aviso (al cambiar de módulo).
+        function resCerrarSesion(silencioso) {
+            const habia = !!resAsesor;
+            resAsesor = null;
+            if (resTemporizador) { clearTimeout(resTemporizador); resTemporizador = null; }
+            const c = document.getElementById('res-contenido');
+            if (c) c.innerHTML = '';
+            const q = document.getElementById('res-quien');
+            if (q) q.textContent = '';
+            const m = document.getElementById('modulo-resumen');
+            if (m && m.style.display !== 'none') resPintarIngreso();
+            if (habia && !silencioso) mostrarToast('🔒 Saliste del Resumen del día');
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                resOcultoDesde = Date.now();
+                if (resAsesor && !resTemporizador) resTemporizador = setTimeout(() => {
+                    resTemporizador = null;
+                    if (document.hidden && resAsesor) resCerrarSesion(true);
+                }, RES_INACTIVO_MS);
+                return;
+            }
+            if (resTemporizador) { clearTimeout(resTemporizador); resTemporizador = null; }
+            if (resAsesor && resOcultoDesde && Date.now() - resOcultoDesde >= RES_INACTIVO_MS) {
+                resCerrarSesion(true);
+                mostrarToast('🔒 El Resumen del día se cerró: la app estuvo más de 5 min en segundo plano');
+            }
+            resOcultoDesde = 0;
+        });
+
+        // Cifras de un día (sin anuladas). Lo usan la pantalla y el mensaje de WhatsApp.
+        function resDatosDelDia(dia) {
+            const delDia = [...bsqIndice.values()].filter(r => bsqDiaDe(r) === dia).sort((a, b) => a.numero - b.numero);
+            const validas = delDia.filter(r => !bsqEsAnulada(r));
+            const d = { dia, delDia, validas, ventas: validas.length, vendido: 0, pagado: 0, porCobrar: 0, enFinancieras: 0,
+                        equipos: 0, accesorios: 0, obsequios: 0, recargos: 0, porMedio: new Map(), porAsesor: new Map() };
+            validas.forEach(r => {
+                d.vendido += r.totalItems;
+                d.pagado += r.totalPaid;
+                d.porCobrar += Math.max(0, r.totalItems - r.totalPaid);
+                d.recargos += r.totalRecargos;
+                r.items.forEach(i => {
+                    if (i.obsequio) d.obsequios += i.cantidad;
+                    else if (i.tipo === 'accesorio') d.accesorios += i.cantidad;
+                    else d.equipos += i.cantidad;
+                });
+                r.payments.forEach(p => {
+                    const m = d.porMedio.get(p.method) || { monto: 0, n: 0 };
+                    m.monto += p.amount; m.n++;
+                    d.porMedio.set(p.method, m);
+                    if ((CONFIG_NEGOCIO.financieras[p.method] || {}).generaCobro) d.enFinancieras += p.amount;
+                });
+                const a = d.porAsesor.get(r.asesor || 'Sin asesor') || { monto: 0, n: 0 };
+                a.monto += r.totalItems; a.n++;
+                d.porAsesor.set(r.asesor || 'Sin asesor', a);
+            });
+            return d;
+        }
+
+        function resHtmlBarras(mapa, nombreDe) {
+            const filas = [...mapa.entries()].sort((a, b) => b[1].monto - a[1].monto);
+            if (!filas.length) return '<div class="bsq-det-sub">Sin datos</div>';
+            const max = Math.max(...filas.map(([, v]) => v.monto), 1);
+            return filas.map(([k, v]) => `
+                <div class="res-barra">
+                    <div class="res-barra-texto"><span>${escHtml(nombreDe(k))} <small>(${v.n})</small></span><strong>${formatMoney(v.monto)}</strong></div>
+                    <div class="res-barra-fondo"><div class="res-barra-relleno" style="width:${Math.max(2, Math.round(v.monto / max * 100))}%"></div></div>
+                </div>`).join('');
+        }
+
+        function resCalcular() {
+            const cont = document.getElementById('res-contenido');
+            if (!cont || !resAsesor) return;
+            const dia = document.getElementById('res-fecha').value || fechaLocalDia();
+            const d = resDatosDelDia(dia);
+            const fechaTxt = dia.split('-').reverse().join('/');
+            if (!d.delDia.length) {
+                cont.innerHTML = `<div class="card bsq-vacio">No hay remisiones del ${escHtml(fechaTxt)}${bsqSincronizando ? ' (todavía se está actualizando el índice…)' : ''}.</div>`;
+                return;
+            }
+            const tile = (t, v, extra) => `<div class="res-tile"><div class="res-tile-t">${t}</div><div class="res-tile-v">${v}</div>${extra ? `<div class="res-tile-x">${extra}</div>` : ''}</div>`;
+            const anuladas = d.delDia.length - d.validas.length;
+            cont.innerHTML = `
+                <div class="card">
+                    <div class="card-title" style="margin-bottom:0.6rem;">📅 ${escHtml(fechaTxt)}${anuladas ? ` <small class="bsq-det-sub">(${anuladas} anulada${anuladas === 1 ? '' : 's'}, no cuentan)</small>` : ''}</div>
+                    <div class="res-tiles">
+                        ${tile('Ventas', d.ventas)}
+                        ${tile('Total vendido', formatMoney(d.vendido))}
+                        ${tile('Pagado', formatMoney(d.pagado), d.enFinancieras ? `${formatMoney(d.enFinancieras)} en financieras (cobro pendiente)` : '')}
+                        ${tile('Por cobrar', formatMoney(d.porCobrar), 'saldo que quedaron debiendo')}
+                        ${tile('📱 Equipos', d.equipos)}
+                        ${tile('🎧 Accesorios', d.accesorios)}
+                        ${tile('🎁 Obsequios', d.obsequios)}
+                        ${tile('💠 Recargos', formatMoney(d.recargos), 'aparte de la venta')}
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title">💳 Por medio de pago</div>
+                    ${resHtmlBarras(d.porMedio, compNombreMedio)}
+                </div>
+                <div class="card">
+                    <div class="card-title">🙋 Por asesor</div>
+                    ${resHtmlBarras(d.porAsesor, k => k)}
+                    <div class="bsq-det-sub" style="margin-top:0.4rem;">Cuenta la venta al asesor principal.</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">🧾 Remisiones del día</div>
+                    ${d.delDia.map(bsqHtmlFila).join('')}
+                </div>
+                <button class="btn comp-btn-whatsapp" onclick="resCompartir()">📲 Compartir resumen por WhatsApp</button>`;
+        }
+
+        function resMensaje(d) {
+            const L = [`*${CONFIG_NEGOCIO.nombre}* — Resumen del día`, `📅 ${d.dia.split('-').reverse().join('/')}`, ''];
+            L.push(`🧾 Ventas: ${d.ventas}`);
+            L.push(`💰 Total vendido: ${formatMoney(d.vendido)}`);
+            L.push(`✅ Pagado: ${formatMoney(d.pagado)}` + (d.enFinancieras ? ` (en financieras: ${formatMoney(d.enFinancieras)})` : ''));
+            L.push(`⏳ Por cobrar: ${formatMoney(d.porCobrar)}`);
+            L.push(`📱 Equipos: ${d.equipos} · 🎧 Accesorios: ${d.accesorios} · 🎁 Obsequios: ${d.obsequios}`);
+            if (d.recargos) L.push(`💠 Recargos: ${formatMoney(d.recargos)}`);
+            const lista = (mapa, nombreDe) => [...mapa.entries()].sort((a, b) => b[1].monto - a[1].monto)
+                .map(([k, v]) => `• ${nombreDe(k)} (${v.n}): ${formatMoney(v.monto)}`);
+            if (d.porMedio.size) L.push('', '*Por medio de pago*', ...lista(d.porMedio, compNombreMedio));
+            if (d.porAsesor.size) L.push('', '*Por asesor*', ...lista(d.porAsesor, k => k));
+            const anuladas = d.delDia.length - d.validas.length;
+            if (anuladas) L.push('', `❌ Anuladas: ${anuladas} (no cuentan)`);
+            return L.join('\n');
+        }
+
+        function resCompartir() {
+            if (!resAsesor) return;
+            const d = resDatosDelDia(document.getElementById('res-fecha').value || fechaLocalDia());
+            compAbrirUrl(`https://wa.me/?text=${encodeURIComponent(resMensaje(d))}`);
         }
 
         // ============= MÓDULO EQUIPOS (inventario de iPhones, prefijo eq) =============
