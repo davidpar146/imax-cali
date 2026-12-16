@@ -104,6 +104,32 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 - **Guardar remisión**: `guardarDocumento()` se bloquea mientras sube (`remisionGuardando` +
   botón `btn-guardar-remision` con "⏳ Guardando…", restaurado en `finally`) para evitar remisiones
   duplicadas por doble clic. Cualquier botón nuevo que guarde en Drive debe hacer lo mismo.
+- **Guardado seguro y cola (Fase 1, prefijo `cola…`)**: orden de `guardarDocumento()`: validar → releer el consecutivo
+  (`colaNumeroLibre`, con paginación, cuenta `.json` y `.lock`) → candado `Remision-NNNN.lock` (si aparece un candado
+  rival gana el de `createdTime` más antiguo y el otro toma el siguiente) → `Remision-NNNN.json` con `colaSubirPrincipal`
+  (si la respuesta se perdió pero el archivo llegó, lo encuentra). **Desde ahí la remisión existe y nunca se guarda
+  completa otra vez.** Si el JSON falla sin señal / sesión vencida (`colaErrorDefinitivo` = no), queda en la cola como
+  paso `principal` con su número; si Google lo rechaza (400/403/404) no se guarda y se quita el candado. Todo lo demás
+  (quitar candado, fotos `remisionPasosFotos`, fila `colaFilaRemision`, `Prestado-`/`Cobro-` de
+  `armarPrestadosPendientes`/`armarCobrosPendientes`, inventario `eqRegistrarDesdeRemision(…, true)`) se anota en
+  IndexedDB `imax_cola` (almacén `pasos`) con `colaAgregar` y se ejecuta con `colaProcesar`; lo que falla queda con su
+  motivo (`colaMotivo`) y se reintenta a los 3 s, `online`, al volver a la app, al entrar (`colaAlEntrar`), al renovar la
+  sesión y cada 2 min, con espera 30 s → 10 min (`COLA_ESPERAS_S`). Cada paso revisa antes si ya está en Drive (nombre +
+  carpeta) o en la hoja (columna A), así que repetir nunca duplica; `eqRegistrarDesdeRemision`/`eqRegistrarDesdeGarantia`
+  saltan lo ya hecho con ese docName. La fila repara la hoja (`colaAsegurarHojaRemisiones`: pestaña perdida, hoja
+  borrada o sin permiso). Fotos o cobros repetidos en una remisión llevan `-2`, `-3` en el nombre. Caja azul en el modal
+  (`colaPintarCaja` → `success-cola`, `gar-success-cola`), botón flotante `cola-indicador` y lista `cola-modal`; si algo
+  lleva más de un día (`COLA_ATRASO_MS`) se avisa al entrar. Los contadores (frecuencia de prestadores, popularidad de
+  accesorios) NO van a la cola (sumarían dos veces). Todo flujo nuevo que suba a Drive después de su archivo principal
+  debe usar la cola.
+- **Borrador de remisión (`borrador…`)**: el formulario se guarda en IndexedDB (`imax_cola`, almacén `borradores`, id
+  `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
+  y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);
+  mientras se ofrece no se sobrescribe. Se borra solo cuando el formulario queda vacío (al guardar o limpiar).
+- **Mantenimientos / Bajas / Garantías — número libre**: `mantGuardar` e `invGuardarSolicitud` releen el último número en
+  Drive (`colaNumeroLibre`) antes de guardar (Bajas: bloqueo `invGuardando` + `inv-btn-enviar`); Garantías usa el
+  siguiente sufijo libre (`garSiguienteSufijo`: -01, -02…, antes siempre -01) y se bloquea con `garGuardando`. Después
+  de su JSON, fotos, `Prestado-` de garantía e inventario de garantía van por la cola.
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
   comprobante (sin referencia). Recargos: ADDI 17% fijo; Banco de Bogotá 6% fijo; Datáfono 5% o 6% que elige el asesor
@@ -170,7 +196,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   IMEI ya existía, empieza un ciclo nuevo). Prestados y accesorios no se tocan; IMEIs que no están se anotan
   solo en Movimientos. `procesarAnulacion` llama a `eqRevertirAnulacion()`: lo vendido en esa remisión vuelve a
   Disponible y sus retomas quedan con nota para verificar. Ambos atrapan su error y solo avisan: la remisión
-  nunca se frena por el inventario. Si la hoja de inventario no existe, no hacen nada. En el formulario de ítem,
+  nunca se frena por el inventario (al guardar, la cola llama a `eqRegistrarDesdeRemision` con `lanzarError` para
+  reintentarlo si falla). Si la hoja de inventario no existe, no hacen nada. En el formulario de ítem,
   `eqRemisionImeiCambio()` muestra el aviso `eq-rem-imei-info` (equipo, estado, precio de lista; sin costo) y
   autocompleta la descripción vacía si está Disponible; el escáner/OCR disparan el evento `input` para lo mismo.
   Movimientos guarda como usuario al asesor de la remisión.

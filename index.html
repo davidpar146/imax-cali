@@ -849,6 +849,23 @@
             width: 100%; min-height: 44px; border: none; border-radius: 10px; cursor: pointer; font-family: inherit;
             background: var(--gray-100); color: var(--gray-700); font-weight: 700; font-size: 0.85rem;
         }
+
+        /* ===== Cola de pendientes por subir (cola…) ===== */
+        .cola-indicador {
+            position: fixed; left: 0.75rem; bottom: 0.75rem; z-index: 900;
+            border: none; border-radius: 20px; padding: 0.55rem 0.9rem; cursor: pointer; font-family: inherit;
+            background: #2563eb; color: white; font-weight: 700; font-size: 0.85rem;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.25);
+        }
+        .cola-indicador.atrasado { background: var(--danger); }
+        .cola-caja {
+            background: #eff6ff; border: 2px solid #3b82f6; color: #1e3a8a; border-radius: 8px;
+            padding: 0.75rem; margin-bottom: 0.75rem; text-align: left; font-size: 0.85rem; line-height: 1.4;
+        }
+        .cola-caja ul { margin: 0.4rem 0 0 1.2rem; padding: 0; }
+        .cola-item { border: 1px solid var(--gray-200); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; font-size: 0.85rem; }
+        .cola-item small { color: var(--gray-500); }
+        .cola-atraso { background: #fef2f2; border: 2px solid var(--danger); color: #991b1b; border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; font-size: 0.85rem; font-weight: 600; }
     </style>
 </head>
 <body>
@@ -875,6 +892,8 @@
             <span id="status-icon">⚪</span>
             <span id="status-text">Desconectado</span>
         </div>
+        <!-- Pasos guardados en el celular que faltan por subir a Google (cola…); se oculta si no hay -->
+        <button type="button" id="cola-indicador" class="cola-indicador" style="display:none;" onclick="colaAbrirModal()"></button>
         <div class="menu-gestion">
             <button class="btn-menu" onclick="toggleMenu()">⚙️ Módulos ▼</button>
             <div id="dropdown-menu" class="dropdown-menu">
@@ -892,6 +911,14 @@
     </div>
 
     <div class="container" id="main-content" style="display: none;">
+        <!-- Remisión sin terminar guardada en el celular (borrador…) -->
+        <div id="borrador-aviso" class="card" style="display:none; border:2px solid #3b82f6; background:#eff6ff;">
+            <div id="borrador-aviso-texto" style="font-size:0.9rem; color:#1e3a8a; margin-bottom:0.75rem;"></div>
+            <div style="display:flex; gap:0.5rem;">
+                <button type="button" class="btn btn-primary" onclick="borradorRecuperar()">📝 Recuperar</button>
+                <button type="button" class="btn btn-secondary" onclick="borradorDescartar()">🗑️ Descartar</button>
+            </div>
+        </div>
         <!-- Equipo de Venta -->
         <div class="card">
             <div class="card-title">👥 Equipo de Venta</div>
@@ -1286,7 +1313,9 @@
                     <span id="success-total" style="font-size: 1.25rem; font-weight: 700; color: var(--success); margin-left: 0.5rem;">$0</span>
                 </div>
             </div>
-            <p style="font-size: 0.875rem; color: var(--gray-500);">
+            <!-- Caja azul: pasos que quedaron en la cola del celular (colaPintarCaja) -->
+            <div id="success-cola" class="cola-caja" style="display:none;"></div>
+            <p id="success-drive-texto" style="font-size: 0.875rem; color: var(--gray-500);">
                 ✅ Datos guardados en Google Drive
             </p>
             <button class="btn btn-primary" onclick="cerrarExito()" style="margin-top: 1.5rem;">Aceptar</button>
@@ -1332,7 +1361,8 @@
                     </div>
                 </div>
             </div>
-            <p style="font-size: 0.875rem; color: var(--gray-500);">
+            <div id="gar-success-cola" class="cola-caja" style="display:none;"></div>
+            <p id="gar-success-drive-texto" style="font-size: 0.875rem; color: var(--gray-500);">
                 ✅ Datos guardados en Google Drive
             </p>
             <button class="btn btn-primary" onclick="cerrarExitoGarantia()" style="margin-top: 1.5rem;">Aceptar</button>
@@ -2253,7 +2283,7 @@
                         </select>
                     </div>
                 </div>
-                <button class="btn btn-primary" onclick="invGuardarSolicitud()" style="margin-bottom:1rem;">
+                <button class="btn btn-primary" id="inv-btn-enviar" onclick="invGuardarSolicitud()" style="margin-bottom:1rem;">
                     📤 Enviar Solicitud de Baja
                 </button>
             </div>
@@ -2513,6 +2543,18 @@
             </div>
             <button class="btn btn-primary" onclick="procesarAnulacion()" style="margin-top: 1rem;">❌ Anular Remisión</button>
             <button class="btn btn-secondary" onclick="cerrarAnulacion()" style="margin-top: 0.5rem;">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- Lista de pasos que faltan por subir a Google (cola…) -->
+    <div id="cola-modal" class="modal">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3>☁️ Pendientes por subir</h3>
+                <button class="modal-close" onclick="colaCerrarModal()">×</button>
+            </div>
+            <div id="cola-modal-cuerpo"></div>
+            <button class="btn btn-primary" id="cola-btn-reintentar" style="margin-top:0.75rem;" onclick="colaReintentarAhora()">🔄 Reintentar ahora</button>
         </div>
     </div>
 
@@ -2790,6 +2832,8 @@
                 await prestadoresCargarLista();  // CAMBIO #2: cargar lista de prestadores
                 await accCargarPopularidad();     // Popularidad de accesorios (para el modo contraído)
                 mostrarToast('✅ Conectado a Google Drive + Sheets');
+                await borradorRevisarAlEntrar();  // ¿quedó una remisión sin terminar en este celular?
+                colaAlEntrar();                   // sube lo que quedó pendiente (sin frenar la pantalla)
             };
             if (gapi.client.getToken() === null) {
                 tokenClient.requestAccessToken({prompt: 'consent'});
@@ -2839,6 +2883,7 @@
                 accessToken = gapi.client.getToken().access_token;
                 sesionRegistrarExpiracion(resp);
                 mostrarToast('✅ Sesión de Google renovada');
+                colaProcesar({ forzar: true });   // lo que falló por la sesión vencida se sube ya
             };
             tokenClient.requestAccessToken({ prompt: '' });
         }
@@ -2882,21 +2927,23 @@
                     spreadsheetId: SPREADSHEET_ID,
                     range: 'Remisiones!A1:R1',
                     valueInputOption: 'RAW',
-                    resource: {
-                        values: [[
-                            'Número', 'Fecha', 'Asesor', 'Colaboradores', 'Cliente', 'NIT/CC',
-                            'Teléfono', 'Item', 'IMEI', 'Estado/Prestador', 'Precio Unit.',
-                            'Costo Unit.', 'Total Item', 'Métodos Pago', 'Total Pagado',
-                            'Saldo', 'Observaciones', 'Link Drive'
-                        ]]
-                    }
+                    resource: { values: [REMISIONES_ENCABEZADO] }
                 });
                 mostrarToast('✅ Excel creado en Google Drive');
             } catch (error) { console.error('Error creando spreadsheet:', error); }
         }
 
-        async function agregarFilaExcel(documento, docName, fileId) {
-            if (!SPREADSHEET_ID) return;
+        // Encabezado de la pestaña "Remisiones" (también lo usa la reparación de la hoja: colaAsegurarHojaRemisiones)
+        const REMISIONES_ENCABEZADO = [
+            'Número', 'Fecha', 'Asesor', 'Colaboradores', 'Cliente', 'NIT/CC',
+            'Teléfono', 'Item', 'IMEI', 'Estado/Prestador', 'Precio Unit.',
+            'Costo Unit.', 'Total Item', 'Métodos Pago', 'Total Pagado',
+            'Saldo', 'Observaciones', 'Link Drive'
+        ];
+
+        // lanzarError: la cola necesita saber si falló para reintentar (antes solo se anotaba en la consola).
+        async function agregarFilaExcel(documento, docName, fileId, lanzarError = false) {
+            if (!SPREADSHEET_ID) { if (lanzarError) throw new Error('No hay hoja de registro'); return; }
             const linkDrive = `https://drive.google.com/file/d/${fileId}/view`;
             const colaboradores = documento.colaboradores.map(c => c.nombre).join(', ');
             const pagos = documento.payments.map(p => {
@@ -2939,7 +2986,10 @@
                     valueInputOption: 'USER_ENTERED',
                     resource: { values: filas }
                 });
-            } catch (error) { console.error('Error agregando fila a Excel:', error); }
+            } catch (error) {
+                console.error('Error agregando fila a Excel:', error);
+                if (lanzarError) throw error;
+            }
         }
 
         async function obtenerConsecutivos() {
@@ -3006,6 +3056,400 @@
             }
             return await response.json();
         }
+
+        // ============= COLA DE PENDIENTES (Fase 1: guardado seguro) =============
+        // Cuando el archivo principal de un documento (Remision-, Garantia-, Mantenimiento-, BajaInv-) ya está en
+        // Drive, el documento EXISTE y nunca se vuelve a guardar completo. Los pasos siguientes (fotos, fila en la
+        // hoja, Prestado-, Cobro-, inventario de Equipos, quitar el candado) se anotan primero en el celular
+        // (IndexedDB) y luego se ejecutan uno por uno. Lo que falla queda en la cola con todo lo necesario para
+        // repetirlo y se reintenta solo: a los 3 s, al volver el internet, al volver a la app, al entrar con Google,
+        // al renovar la sesión y cada 2 min, con espera creciente (30 s, 1, 2, 4, 8 y 10 min). Antes de subir se
+        // revisa si ya está en Drive / en la hoja, para no duplicar. La base lleva el prefijo imax_ porque Skadii
+        // comparte el dominio (y por tanto el IndexedDB) con esta página.
+        const COLA_DB_NOMBRE = 'imax_cola';
+        const COLA_ESPERAS_S = [30, 60, 120, 240, 480, 600];
+        const COLA_ATRASO_MS = 24 * 60 * 60 * 1000;   // más de un día sin subir → avisar al administrador
+        let colaDbPromesa = null;
+        let colaMemoria = [];         // respaldo si el navegador no deja usar IndexedDB (se pierde al cerrar)
+        let colaProcesando = false;
+        let colaAtrasoAvisado = false;
+
+        function colaAbrirDB() {
+            if (colaDbPromesa) return colaDbPromesa;
+            colaDbPromesa = new Promise(resolve => {
+                try {
+                    if (!window.indexedDB) { resolve(null); return; }
+                    const req = indexedDB.open(COLA_DB_NOMBRE, 1);
+                    req.onupgradeneeded = () => {
+                        const db = req.result;
+                        if (!db.objectStoreNames.contains('pasos')) db.createObjectStore('pasos', { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains('borradores')) db.createObjectStore('borradores', { keyPath: 'id' });
+                    };
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(null);
+                } catch (e) { resolve(null); }
+            });
+            return colaDbPromesa;
+        }
+
+        // Una transacción sobre un almacén. `fn(store)` puede devolver un request; se resuelve con su resultado.
+        async function colaTx(almacen, modo, fn) {
+            const db = await colaAbrirDB();
+            if (!db) throw new Error('Este navegador no deja guardar en el celular (IndexedDB)');
+            return new Promise((resolve, reject) => {
+                let req;
+                try {
+                    const tx = db.transaction(almacen, modo);
+                    req = fn(tx.objectStore(almacen));
+                    tx.oncomplete = () => resolve(req ? req.result : undefined);
+                    tx.onerror = () => reject(tx.error);
+                    tx.onabort = () => reject(tx.error);
+                } catch (e) { reject(e); }
+            });
+        }
+
+        // Anota pasos en la cola: { grupo (docName), tipo, titulo, datos, principal? }. Nunca lanza error.
+        async function colaAgregar(pasos) {
+            const ahora = Date.now();
+            const lista = pasos.map((p, i) => ({
+                id: `${ahora}-${i}-${Math.random().toString(36).slice(2, 8)}`,
+                orden: ahora * 1000 + i, creado: ahora, intentos: 0, proximo: 0, error: '', ...p
+            }));
+            if (!lista.length) return lista;
+            try {
+                await colaTx('pasos', 'readwrite', store => { lista.forEach(p => store.put(p)); });
+            } catch (e) {
+                console.error('Cola: no se pudo guardar en el celular, queda solo en memoria:', e);
+                lista.forEach(p => { p.enMemoria = true; colaMemoria.push(p); });
+            }
+            return lista;
+        }
+
+        async function colaListar() {
+            let lista = [];
+            try { lista = (await colaTx('pasos', 'readonly', store => store.getAll())) || []; } catch (e) { /* sin IndexedDB */ }
+            return [...lista, ...colaMemoria].sort((a, b) => a.orden - b.orden);
+        }
+
+        async function colaQuitar(paso) {
+            if (paso.enMemoria) { colaMemoria = colaMemoria.filter(p => p.id !== paso.id); return; }
+            try { await colaTx('pasos', 'readwrite', store => store.delete(paso.id)); }
+            catch (e) { console.error('Cola: no se pudo quitar un paso hecho:', e); }
+        }
+
+        async function colaGuardarPaso(paso) {
+            if (paso.enMemoria) return;   // el objeto ya es el de colaMemoria
+            try { await colaTx('pasos', 'readwrite', store => store.put(paso)); }
+            catch (e) { console.error('Cola: no se pudo actualizar un paso:', e); }
+        }
+
+        // Código HTTP de un error de fetch (subirArchivoDrive: "failed: 401") o de gapi ({ status, result.error.code }).
+        function colaCodigo(error) {
+            if (!error) return 0;
+            const n = Number(error.status || error.result?.error?.code || (String(error.message || '').match(/failed: (\d{3})/) || [])[1]);
+            return Number.isFinite(n) ? n : 0;
+        }
+
+        // Motivo en palabras simples (caja azul y lista de pendientes)
+        function colaMotivo(error) {
+            const cod = colaCodigo(error);
+            const det = String(error?.message || error?.result?.error?.message || error || '');
+            if (!navigator.onLine) return '📵 Sin conexión a internet';
+            if (cod === 401 || !accessToken) return '🔐 La sesión de Google venció';
+            if (cod === 403) return '⛔ Google no dio permiso (403)';
+            if (cod === 404) return '🔎 Google no encontró el archivo o la hoja (404)';
+            if (cod === 429 || cod >= 500) return `☁️ Google está ocupado (${cod})`;
+            if (cod) return `☁️ Google respondió con error ${cod}`;   // antes que el texto: "upload failed" contiene "load failed"
+            if (/Failed to fetch|NetworkError|Load failed|network|timeout/i.test(det)) return '📵 Sin conexión con Google';
+            return `⚠️ ${det.slice(0, 80) || 'Error sin detalle'}`;
+        }
+
+        // Error que no se arregla reintentando (Google rechazó el archivo). Sin respuesta, 401, 429 o 5xx → reintentar.
+        function colaErrorDefinitivo(error) {
+            const cod = colaCodigo(error);
+            return cod === 400 || cod === 403 || cod === 404;
+        }
+
+        function colaEscaparQ(texto) { return String(texto).replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+
+        // ¿Ya hay un archivo con ese nombre en esa carpeta? (evita duplicar al reintentar)
+        async function colaBuscarEnDrive(nombre, carpeta) {
+            const r = await gapi.client.drive.files.list({
+                q: `name='${colaEscaparQ(nombre)}' and '${carpeta}' in parents and trashed=false`,
+                fields: 'files(id, name)', pageSize: 10
+            });
+            return (r.result.files || [])[0] || null;
+        }
+
+        // Todos los nombres de una carpeta que contienen `texto` (con paginación: una sola página no los trae todos).
+        async function colaListarNombres(carpeta, texto) {
+            const nombres = [];
+            let pageToken;
+            do {
+                const r = await gapi.client.drive.files.list({
+                    q: `'${carpeta}' in parents and trashed=false and name contains '${colaEscaparQ(texto)}'`,
+                    fields: 'nextPageToken, files(name)', pageSize: 1000, pageToken
+                });
+                (r.result.files || []).forEach(f => nombres.push(f.name));
+                pageToken = r.result.nextPageToken;
+            } while (pageToken);
+            return nombres;
+        }
+
+        // Siguiente número libre de `prefijo` + NNNN (.json o .lock) en la carpeta: el mayor + 1, o `minimo` si es mayor.
+        async function colaNumeroLibre(carpeta, prefijo, minimo = 1) {
+            const re = new RegExp(`^${prefijo}(\\d+)\\.(json|lock)$`);
+            let max = 0;
+            (await colaListarNombres(carpeta, prefijo)).forEach(n => {
+                const m = n.match(re);
+                if (m) max = Math.max(max, parseInt(m[1], 10));
+            });
+            return Math.max(Number(minimo) || 1, max + 1);
+        }
+
+        // Sube el archivo principal de un documento. Si la subida falla pero el archivo sí llegó a Drive
+        // (se cortó la respuesta), lo encuentra y sigue: así nunca se guarda dos veces con otro número.
+        async function colaSubirPrincipal(contenido, nombre, carpeta) {
+            try {
+                return await subirArchivoDrive(contenido, nombre, carpeta);
+            } catch (error) {
+                try {
+                    const ya = await colaBuscarEnDrive(nombre, carpeta);
+                    if (ya) return ya;
+                } catch (e) { /* tampoco se pudo revisar */ }
+                throw error;
+            }
+        }
+
+        // Fila(s) de la remisión en la hoja del navegador, sin duplicar: si el número ya está en la columna A no escribe.
+        // Si la hoja fue borrada, no deja escribir o perdió la pestaña "Remisiones", la repara y escribe.
+        async function colaFilaRemision(documento, docName, fileId) {
+            if (!fileId) {
+                const json = await colaBuscarEnDrive(`${docName}.json`, FOLDER_IDS.remisiones);
+                if (!json) throw new Error('La remisión todavía no está en Drive');
+                fileId = json.id;
+            }
+            for (let vuelta = 0; vuelta < 2; vuelta++) {
+                await colaAsegurarHojaRemisiones();
+                try {
+                    const col = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: 'Remisiones!A:A' });
+                    if ((col.result.values || []).some(f => String(f[0] || '').trim() === docName)) return;   // ya estaba
+                    await agregarFilaExcel(documento, docName, fileId, true);
+                    return;
+                } catch (e) {
+                    const cod = colaCodigo(e);
+                    if (vuelta === 0 && (cod === 403 || cod === 404)) {   // sin permiso / ya no existe: hoja nueva
+                        SPREADSHEET_ID = null;
+                        localStorage.removeItem('imax_spreadsheet_id');
+                        continue;
+                    }
+                    throw e;
+                }
+            }
+        }
+
+        async function colaAsegurarHojaRemisiones() {
+            if (SPREADSHEET_ID) {
+                let info = null;
+                try {
+                    const f = await gapi.client.drive.files.get({ fileId: SPREADSHEET_ID, fields: 'id, trashed' });
+                    if (!f.result.trashed) {
+                        info = await gapi.client.sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, fields: 'sheets.properties.title' });
+                    }
+                } catch (e) {
+                    const cod = colaCodigo(e);
+                    if (cod !== 403 && cod !== 404) throw e;   // sin red / sesión vencida: se reintenta luego
+                }
+                if (info) {
+                    if ((info.result.sheets || []).some(s => s.properties?.title === 'Remisiones')) return;
+                    await gapi.client.sheets.spreadsheets.batchUpdate({ spreadsheetId: SPREADSHEET_ID, resource: {
+                        requests: [{ addSheet: { properties: { title: 'Remisiones', gridProperties: { frozenRowCount: 1 } } } }] } });
+                    await gapi.client.sheets.spreadsheets.values.update({ spreadsheetId: SPREADSHEET_ID, range: 'Remisiones!A1:R1',
+                        valueInputOption: 'RAW', resource: { values: [REMISIONES_ENCABEZADO] } });
+                    return;
+                }
+                SPREADSHEET_ID = null;   // borrada o sin permiso: se crea otra
+                localStorage.removeItem('imax_spreadsheet_id');
+            }
+            await verificarOCrearSpreadsheet();
+            if (!SPREADSHEET_ID) throw new Error('No se pudo crear la hoja de registro');
+        }
+
+        async function colaEjecutarPaso(paso) {
+            const d = paso.datos || {};
+            switch (paso.tipo) {
+                case 'archivo': {
+                    if (await colaBuscarEnDrive(d.nombre, d.carpeta)) return;
+                    await subirArchivoDrive(d.contenido, d.nombre, d.carpeta, d.mime || 'application/json');
+                    return;
+                }
+                case 'imagen': {
+                    if (await colaBuscarEnDrive(d.nombre, d.carpeta)) return;
+                    await subirImagenDrive(d.dataUrl, d.nombre, d.carpeta);
+                    return;
+                }
+                case 'fila_remision':
+                    await colaFilaRemision(d.documento, d.docName, d.fileId);
+                    return;
+                case 'equipos_remision':
+                    await eqRegistrarDesdeRemision(d.documento, d.docName, true);
+                    return;
+                case 'equipos_garantia':
+                    await eqRegistrarDesdeGarantia(d.doc, d.docName, true);
+                    return;
+                case 'borrar_lock': {
+                    try { await gapi.client.drive.files.delete({ fileId: d.fileId }); }
+                    catch (e) { if (colaCodigo(e) !== 404) throw e; }   // ya no estaba: listo
+                    return;
+                }
+                default:
+                    throw new Error(`Paso desconocido: ${paso.tipo}`);
+            }
+        }
+
+        // Recorre la cola en orden. forzar: no respeta la espera (volvió el internet, se entró, se renovó la sesión).
+        // esperar: si ya se está procesando, espera su turno (al guardar, para mostrar qué quedó pendiente).
+        // grupo: solo los pasos de ese documento (al guardar, para no demorar la venta con pendientes viejos).
+        async function colaProcesar({ forzar = false, esperar = false, grupo = null } = {}) {
+            if (esperar) { while (colaProcesando) await new Promise(r => setTimeout(r, 200)); }
+            if (colaProcesando) return;
+            const sinSesion = !accessToken || typeof gapi === 'undefined' || !gapi.client?.drive
+                || (sesionExpiraEn && Date.now() > sesionExpiraEn);
+            if (sinSesion || !navigator.onLine) { await colaActualizarIndicador(); return; }
+            colaProcesando = true;
+            try {
+                const correr = async () => {
+                    const pasos = await colaListar();
+                    const bloqueados = new Set();   // documentos cuyo archivo principal todavía no está en Drive
+                    for (const paso of pasos) {
+                        if (grupo && paso.grupo !== grupo) continue;
+                        if (bloqueados.has(paso.grupo)) continue;
+                        if (!forzar && paso.proximo > Date.now()) { if (paso.principal) bloqueados.add(paso.grupo); continue; }
+                        try {
+                            await colaEjecutarPaso(paso);
+                            await colaQuitar(paso);
+                        } catch (e) {
+                            console.error(`Cola: falló "${paso.titulo}" de ${paso.grupo}:`, e);
+                            paso.intentos = (paso.intentos || 0) + 1;
+                            paso.error = colaMotivo(e);
+                            paso.ultimoIntento = Date.now();
+                            paso.proximo = Date.now() + COLA_ESPERAS_S[Math.min(paso.intentos, COLA_ESPERAS_S.length) - 1] * 1000;
+                            await colaGuardarPaso(paso);
+                            if (paso.principal) bloqueados.add(paso.grupo);
+                            if (colaCodigo(e) === 401) { sesionMostrarAviso(true); break; }   // sin sesión fallaría todo lo demás
+                            if (!navigator.onLine) break;
+                        }
+                    }
+                };
+                // Si la app está abierta en dos pestañas, solo una sube a la vez
+                if (navigator.locks?.request) {
+                    await navigator.locks.request('imax_cola', esperar ? {} : { ifAvailable: true }, async lock => { if (lock) await correr(); });
+                } else {
+                    await correr();
+                }
+            } catch (e) {
+                console.error('Cola: error procesando:', e);
+            } finally {
+                colaProcesando = false;
+                await colaActualizarIndicador();
+            }
+        }
+
+        async function colaPendientesDe(grupo) {
+            return (await colaListar()).filter(p => p.grupo === grupo);
+        }
+
+        // Caja azul del cuadro de éxito: qué quedó pendiente y por qué. Devuelve true si hay pendientes.
+        function colaPintarCaja(idCaja, idTexto, pendientes, nombreDoc) {
+            const caja = document.getElementById(idCaja);
+            const texto = document.getElementById(idTexto);
+            if (!caja) return false;
+            if (!pendientes.length) {
+                caja.style.display = 'none';
+                if (texto) texto.textContent = '✅ Datos guardados en Google Drive';
+                return false;
+            }
+            const principal = pendientes.some(p => p.principal);
+            const motivo = pendientes.find(p => p.error)?.error || colaMotivo(null);
+            const enMemoria = pendientes.some(p => p.enMemoria);
+            caja.innerHTML = `<strong>☁️ ${principal
+                    ? `${mantEsc(nombreDoc)} quedó guardada en este celular con su número y se subirá sola a Google Drive.`
+                    : `${mantEsc(nombreDoc)} ya está en Google Drive. Faltan ${pendientes.length} paso(s) por subir:`}</strong>
+                <ul>${pendientes.map(p => `<li>${mantEsc(p.titulo)}</li>`).join('')}</ul>
+                <div style="margin-top:0.4rem;">Motivo: ${mantEsc(motivo)}</div>
+                <div style="margin-top:0.4rem;">Se suben solos apenas haya señal. Puedes seguir trabajando; no la guardes otra vez.</div>
+                ${enMemoria ? '<div style="margin-top:0.4rem; color:var(--danger); font-weight:700;">⚠️ Este navegador no deja guardar en el celular: no cierres la app hasta que suba.</div>' : ''}`;
+            caja.style.display = 'block';
+            if (texto) texto.textContent = '☁️ Lo que falta se termina de subir solo';
+            return true;
+        }
+
+        async function colaActualizarIndicador() {
+            const boton = document.getElementById('cola-indicador');
+            if (!boton) return;
+            const pasos = await colaListar();
+            if (!pasos.length) { boton.style.display = 'none'; return; }
+            const atrasado = pasos.some(p => Date.now() - p.creado > COLA_ATRASO_MS);
+            boton.textContent = `${atrasado ? '⚠️' : '☁️'} ${pasos.length} por subir`;
+            boton.classList.toggle('atrasado', atrasado);
+            boton.style.display = 'block';
+            if (document.getElementById('cola-modal')?.classList.contains('active')) colaPintarModal(pasos);
+        }
+
+        function colaPintarModal(pasos) {
+            const cuerpo = document.getElementById('cola-modal-cuerpo');
+            if (!cuerpo) return;
+            if (!pasos.length) {
+                cuerpo.innerHTML = '<p style="text-align:center; color:var(--success); font-weight:700;">✅ Todo está subido a Google Drive.</p>';
+                return;
+            }
+            const atrasados = pasos.filter(p => Date.now() - p.creado > COLA_ATRASO_MS);
+            const fecha = ms => new Date(ms).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: 'numeric', minute: '2-digit' });
+            cuerpo.innerHTML = `
+                ${atrasados.length ? `<div class="cola-atraso">⚠️ ${atrasados.length} paso(s) llevan más de un día sin subir. Avísale al administrador.</div>` : ''}
+                <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Están guardados en este celular y se suben solos.
+                    No borres los datos del navegador ni cierres la sesión de Google hasta que esta lista quede vacía.</p>
+                ${pasos.map(p => `<div class="cola-item">
+                    <strong>${mantEsc(p.grupo)}</strong> · ${mantEsc(p.titulo)}<br>
+                    <small>Desde ${fecha(p.creado)}${p.intentos ? ` · ${p.intentos} intento(s)` : ''} · ${p.error ? mantEsc(p.error) : 'en espera'}</small>
+                </div>`).join('')}`;
+        }
+
+        async function colaAbrirModal() {
+            colaPintarModal(await colaListar());
+            document.getElementById('cola-modal').classList.add('active');
+        }
+
+        function colaCerrarModal() {
+            document.getElementById('cola-modal').classList.remove('active');
+        }
+
+        async function colaReintentarAhora() {
+            const boton = document.getElementById('cola-btn-reintentar');
+            if (boton) { boton.disabled = true; boton.textContent = '⏳ Subiendo...'; }
+            try {
+                if (!navigator.onLine) mostrarToast('📵 Sin conexión a internet');
+                else if (!accessToken || (sesionExpiraEn && Date.now() > sesionExpiraEn)) sesionMostrarAviso(true);
+                await colaProcesar({ forzar: true, esperar: true });
+                colaPintarModal(await colaListar());
+            } finally {
+                if (boton) { boton.disabled = false; boton.textContent = '🔄 Reintentar ahora'; }
+            }
+        }
+
+        // Al entrar con Google: sube lo pendiente y, si algo lleva más de un día, lo dice (una vez por sesión).
+        async function colaAlEntrar() {
+            await colaProcesar({ forzar: true, esperar: true });
+            const pasos = await colaListar();
+            if (!colaAtrasoAvisado && pasos.some(p => Date.now() - p.creado > COLA_ATRASO_MS)) {
+                colaAtrasoAvisado = true;
+                colaAbrirModal();
+            }
+        }
+
+        setInterval(() => colaProcesar(), 2 * 60 * 1000);
+        window.addEventListener('online', () => colaProcesar({ forzar: true }));
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) colaProcesar(); });
 
         function actualizarFecha() {
             const ahora = new Date();
@@ -3729,6 +4173,7 @@
         }
 
         function actualizarListaColaboradores() {
+            borradorProgramar();   // borrador de la remisión en el celular
             const lista = document.getElementById('colaboradores-list');
             if (!lista) return;
             if (currentColaboradores.length === 0) { lista.innerHTML = ''; return; }
@@ -3814,6 +4259,7 @@
         }
 
         function actualizarListaItems() {
+            borradorProgramar();   // borrador de la remisión en el celular
             const lista = document.getElementById('items-list');
             const summary = document.getElementById('summary-items');
             if (currentItems.length === 0) {
@@ -4099,6 +4545,7 @@
         }
 
         function actualizarListaPagos() {
+            borradorProgramar();   // borrador de la remisión en el celular
             const lista = document.getElementById('payments-list');
             const summary = document.getElementById('summary-payments');
             if (currentPayments.length === 0) { lista.innerHTML = ''; summary.style.display = 'none'; return; }
@@ -4394,57 +4841,46 @@
 
             mostrarToast('☁️ Verificando consecutivo...');
             let lockFileId = null;
+            let docNameGuardado = null;   // desde que tiene valor, la remisión existe: nunca se vuelve a guardar completa
             remisionGuardando = true;
             const btnGuardar = document.getElementById('btn-guardar-remision');
             const textoBtn = btnGuardar ? btnGuardar.innerHTML : '';
             if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.innerHTML = '⏳ Guardando remisión... no cierres ni recargues'; }
 
             try {
-                let numero = consecutivo;
                 const folderId = FOLDER_IDS.remisiones;
+                // Releer el consecutivo en Drive justo antes de reservar: otro celular pudo guardar mientras se llenaba.
+                let numero = await colaNumeroLibre(folderId, 'Remision-', consecutivo);
                 let intentos = 0;
                 let consecutivoReservado = false;
 
                 while (intentos < 10 && !consecutivoReservado) {
-                    const numeroFormateado = String(numero).padStart(4, '0');
-                    const docName = `Remision-${numeroFormateado}`;
-                    const checkResponse = await gapi.client.drive.files.list({
-                        q: `(name='${docName}.json' or name='${docName}.lock') and '${folderId}' in parents and trashed=false`,
-                        fields: 'files(id, name)'
-                    });
-                    if (checkResponse.result.files.length === 0) {
-                        try {
-                            const lockContent = JSON.stringify({
-                                locked: true,
-                                by: document.getElementById('asesor-principal').value.trim(),
-                                at: new Date().toISOString()
-                            });
-                            const lockResult = await subirArchivoDrive(
-                                lockContent, `${docName}.lock`, folderId, 'application/json'
-                            );
-                            lockFileId = lockResult.id;
-                            consecutivoReservado = true;
-                            await new Promise(resolve => setTimeout(resolve, 500));
-                            const doubleCheck = await gapi.client.drive.files.list({
-                                q: `name='${docName}.json' and '${folderId}' in parents and trashed=false`,
-                                fields: 'files(id, name)'
-                            });
-                            if (doubleCheck.result.files.length > 0) {
-                                await gapi.client.drive.files.delete({ fileId: lockFileId });
-                                lockFileId = null;
-                                consecutivoReservado = false;
-                                numero++; intentos++;
-                            } else { break; }
-                        } catch (lockError) {
-                            console.error('Error creando lock:', lockError);
-                            numero++; intentos++;
-                        }
-                    } else {
+                    const docName = `Remision-${String(numero).padStart(4, '0')}`;
+                    const qNumero = `(name='${docName}.json' or name='${docName}.lock') and '${folderId}' in parents and trashed=false`;
+                    const checkResponse = await gapi.client.drive.files.list({ q: qNumero, fields: 'files(id, name)' });
+                    if (checkResponse.result.files.length > 0) { numero++; intentos++; continue; }
+                    const lockContent = JSON.stringify({ locked: true, by: asesor, at: new Date().toISOString() });
+                    const lockResult = await subirArchivoDrive(lockContent, `${docName}.lock`, folderId, 'application/json');
+                    lockFileId = lockResult.id;
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                    // ¿Otro celular reservó el mismo número a la vez? Gana el candado más antiguo; el otro toma el siguiente.
+                    const rivales = await gapi.client.drive.files.list({ q: qNumero, fields: 'files(id, name, createdTime)' });
+                    const archivos = rivales.result.files || [];
+                    const candados = archivos.filter(f => f.name.endsWith('.lock'));
+                    const mio = candados.find(f => f.id === lockFileId);
+                    const pierdo = archivos.some(f => f.name.endsWith('.json')) || candados.some(f => f.id !== lockFileId &&
+                        (!mio || f.createdTime < mio.createdTime || (f.createdTime === mio.createdTime && f.id < mio.id)));
+                    if (pierdo) {
+                        try { await gapi.client.drive.files.delete({ fileId: lockFileId }); }
+                        catch (e) { console.error('Error quitando el candado perdedor:', e); }
+                        lockFileId = null;
                         numero++; intentos++;
+                    } else {
+                        consecutivoReservado = true;
                     }
                 }
 
-                if (intentos >= 10 || !consecutivoReservado) {
+                if (!consecutivoReservado) {
                     mostrarToast('❌ Error: No se pudo reservar consecutivo');
                     return;
                 }
@@ -4469,60 +4905,53 @@
                     totalRecargos: currentPayments.reduce((s, p) => s + (p.recargoMonto || 0), 0),
                     observaciones: document.getElementById('observaciones').value.trim()
                 };
+                const jsonTexto = JSON.stringify(documento, null, 2);
 
-                const jsonResult = await subirArchivoDrive(
-                    JSON.stringify(documento, null, 2), `${docName}.json`, folderId
-                );
-
-                // Subir fotos
-                for (const payment of currentPayments) {
-                    if (payment.photos) {
-                        for (const [type, dataUrl] of Object.entries(payment.photos)) {
-                            let folder, fileName;
-                            if (type === 'cedulaFrontal') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-Cedula-Frontal.jpg`; }
-                            else if (type === 'cedulaPosterior') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-Cedula-Posterior.jpg`; }
-                            else if (type === 'contrato') { folder = FOLDER_IDS.contratos; fileName = `${docName}-Contrato.jpg`; }
-                            else if (type === 'soporte') { folder = FOLDER_IDS.soportes; fileName = `${docName}-Soporte-Pago.jpg`; }
-                            else if (type === 'ecreditCedulaFrontal') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-ECredit-Cedula-Frontal.jpg`; }
-                            else if (type === 'ecreditCedulaPosterior') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-ECredit-Cedula-Posterior.jpg`; }
-                            else if (type === 'ecreditContrato') { folder = FOLDER_IDS.contratos; fileName = `${docName}-ECredit-Contrato.jpg`; }
-                            else if (type === 'retomaCedulaFrontal') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-Retoma-Cedula-Frontal.jpg`; }
-                            else if (type === 'retomaCedulaPosterior') { folder = FOLDER_IDS.cedulas; fileName = `${docName}-Retoma-Cedula-Posterior.jpg`; }
-                            else if (type === 'retomaContrato') { folder = FOLDER_IDS.contratos; fileName = `${docName}-Retoma-Contrato.jpg`; }
-                            if (folder && fileName) {
-                                await subirImagenDrive(dataUrl, fileName, folder);
-                            }
-                        }
-                    }
+                // 1) El archivo principal. Desde aquí la remisión existe y el guardado completo nunca se repite.
+                const pasos = [];
+                let jsonId = null;
+                try {
+                    jsonId = (await colaSubirPrincipal(jsonTexto, `${docName}.json`, folderId)).id;
+                } catch (errorJson) {
+                    if (colaErrorDefinitivo(errorJson)) throw errorJson;   // Google la rechazó: no se guardó
+                    // Sin señal o sesión vencida: queda en el celular con su número (el candado lo reserva) y se sube sola.
+                    pasos.push({ grupo: docName, principal: true, tipo: 'archivo', titulo: '📄 La remisión (archivo principal)',
+                        datos: { nombre: `${docName}.json`, carpeta: folderId, contenido: jsonTexto, mime: 'application/json' } });
                 }
+                docNameGuardado = docName;
 
-                await agregarFilaExcel(documento, docName, jsonResult.id);
-                await registrarPrestadosEnDrive(documento, docName);
-                await registrarCobrosPendientes(documento, docName);
-                await eqRegistrarDesdeRemision(documento, docName);   // inventario de equipos (no frena la venta si falla)
-
-                // CAMBIO #2: Sumar +1 a frecuencia de cada prestador usado
-                const prestadoresUsados = [...new Set(
-                    currentItems
-                        .filter(i => i.estado === 'prestado' && i.prestadoPor)
-                        .map(i => i.prestadoPor)
-                )];
-                for (const nombrePrestador of prestadoresUsados) {
-                    await prestadoresIncrementarFrecuencia(nombrePrestador);
-                }
-
-                // Popularidad de accesorios: +1 por cada accesorio usado en esta remisión
-                const accCodigosUsados = currentItems
-                    .filter(i => i.tipo === 'accesorio' && i.codigo)
-                    .map(i => i.codigo);
-                await accIncrementarPopularidad(accCodigosUsados);
-
-                if (lockFileId) {
-                    try { await gapi.client.drive.files.delete({ fileId: lockFileId }); }
-                    catch (deleteLockError) { console.error('Error eliminando lock:', deleteLockError); }
-                }
-
+                // 2) Lo demás, uno por uno, por la cola: lo que falle queda en el celular y se reintenta solo.
+                if (lockFileId) pasos.push({ grupo: docName, tipo: 'borrar_lock', titulo: '🔓 Liberar el número reservado', datos: { fileId: lockFileId } });
+                pasos.push(...remisionPasosFotos(docName, currentPayments));
+                pasos.push({ grupo: docName, tipo: 'fila_remision', titulo: '📊 Fila en la hoja de registro', datos: { documento, docName, fileId: jsonId } });
+                armarPrestadosPendientes(documento, docName).forEach(a => pasos.push({ grupo: docName, tipo: 'archivo',
+                    titulo: `🤝 Prestado de ${a.prestador}`, datos: { nombre: a.nombre, carpeta: FOLDER_IDS.prestamosPagos, contenido: a.contenido } }));
+                armarCobrosPendientes(documento, docName).forEach(c => pasos.push({ grupo: docName, tipo: 'archivo',
+                    titulo: `🏦 Cobro pendiente a ${c.empresa}`, datos: { nombre: c.nombre, carpeta: FOLDER_IDS.ingresos, contenido: c.contenido } }));
+                pasos.push({ grupo: docName, tipo: 'equipos_remision', titulo: '📱 Inventario de equipos', datos: { documento, docName } });
+                await colaAgregar(pasos);
                 consecutivo = numero + 1;
+                if (jsonId) mostrarToast('☁️ Remisión guardada, subiendo fotos y registros...');
+                await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                const pendientes = await colaPendientesDe(docName);
+                if (pendientes.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
+
+                // Contadores de frecuencia (no van a la cola: al repetirse sumarían dos veces). No frenan la venta.
+                try {
+                    const prestadoresUsados = [...new Set(
+                        currentItems
+                            .filter(i => i.estado === 'prestado' && i.prestadoPor)
+                            .map(i => i.prestadoPor)
+                    )];
+                    for (const nombrePrestador of prestadoresUsados) {
+                        await prestadoresIncrementarFrecuencia(nombrePrestador);
+                    }
+                    // Popularidad de accesorios: +1 por cada accesorio usado en esta remisión
+                    const accCodigosUsados = currentItems
+                        .filter(i => i.tipo === 'accesorio' && i.codigo)
+                        .map(i => i.codigo);
+                    await accIncrementarPopularidad(accCodigosUsados);
+                } catch (e) { console.error('Error actualizando frecuencias:', e); }
 
                 // Guardar datos para el modal antes de limpiar
                 const modalItems = [...currentItems];
@@ -4555,20 +4984,148 @@
 
                 const totalPagado = modalPayments.reduce((sum, p) => sum + p.amount, 0);
                 document.getElementById('success-total').textContent = formatMoney(totalPagado);
+                colaPintarCaja('success-cola', 'success-drive-texto', pendientes, docName);
                 document.getElementById('success-modal').classList.add('show');
 
             } catch (error) {
                 console.error('Error guardando documento:', error);
-                if (lockFileId) {
-                    try { await gapi.client.drive.files.delete({ fileId: lockFileId }); }
-                    catch (cleanupError) { console.error('Error limpiando lock:', cleanupError); }
+                if (docNameGuardado) {
+                    // La remisión ya existe (en Drive o en la cola): limpiar para que no se guarde dos veces.
+                    try { limpiarTodo(); } catch (e) { console.error(e); }
+                    mostrarToast(`⚠️ ${docNameGuardado} quedó guardada, pero falló el resumen. No la guardes otra vez.`, 8000);
+                } else {
+                    if (lockFileId) {
+                        try { await gapi.client.drive.files.delete({ fileId: lockFileId }); }
+                        catch (cleanupError) { console.error('Error limpiando lock:', cleanupError); }
+                    }
+                    mostrarToast(`❌ No se guardó la remisión (${colaMotivo(error)}). Tus datos siguen aquí: intenta de nuevo.`, 7000);
                 }
-                mostrarToast('❌ Error al subir. Intente de nuevo.');
             } finally {
                 remisionGuardando = false;
                 if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.innerHTML = textoBtn; }
             }
         }
+
+        // Fotos de los pagos de una remisión, como pasos de la cola: tipo de foto → [carpeta, nombre, texto].
+        const REMISION_FOTOS = {
+            cedulaFrontal:          ['cedulas',   'Cedula-Frontal',          'cédula (frente)'],
+            cedulaPosterior:        ['cedulas',   'Cedula-Posterior',        'cédula (respaldo)'],
+            contrato:               ['contratos', 'Contrato',                'contrato'],
+            soporte:                ['soportes',  'Soporte-Pago',            'comprobante de pago'],
+            ecreditCedulaFrontal:   ['cedulas',   'ECredit-Cedula-Frontal',  'cédula E-Credit (frente)'],
+            ecreditCedulaPosterior: ['cedulas',   'ECredit-Cedula-Posterior','cédula E-Credit (respaldo)'],
+            ecreditContrato:        ['contratos', 'ECredit-Contrato',        'contrato E-Credit'],
+            retomaCedulaFrontal:    ['cedulas',   'Retoma-Cedula-Frontal',   'cédula retoma (frente)'],
+            retomaCedulaPosterior:  ['cedulas',   'Retoma-Cedula-Posterior', 'cédula retoma (respaldo)'],
+            retomaContrato:         ['contratos', 'Retoma-Contrato',         'contrato retoma']
+        };
+
+        // Si dos pagos traen la misma clase de foto (p. ej. dos comprobantes), la segunda lleva "-2" en el nombre:
+        // antes quedaban con el mismo nombre y la cola, que revisa el nombre para no duplicar, se saltaría la segunda.
+        function remisionPasosFotos(docName, payments) {
+            const usados = {};
+            const pasos = [];
+            for (const payment of payments || []) {
+                if (!payment.photos) continue;
+                for (const [type, dataUrl] of Object.entries(payment.photos)) {
+                    const def = REMISION_FOTOS[type];
+                    if (!def || !dataUrl) continue;
+                    let fileName = `${docName}-${def[1]}`;
+                    usados[fileName] = (usados[fileName] || 0) + 1;
+                    if (usados[fileName] > 1) fileName += `-${usados[fileName]}`;
+                    pasos.push({ grupo: docName, tipo: 'imagen', titulo: `📸 Foto ${def[2]}`,
+                        datos: { nombre: `${fileName}.jpg`, carpeta: FOLDER_IDS[def[0]], dataUrl } });
+                }
+            }
+            return pasos;
+        }
+
+        // ============= BORRADOR DE REMISIÓN (Fase 1) =============
+        // Mientras se llena una remisión se guarda en el celular (IndexedDB, almacén "borradores" de imax_cola).
+        // Si la app se cierra o se cae, al volver a entrar se ofrece recuperarla. Se borra solo cuando el
+        // formulario queda vacío (al guardar o limpiar). Mientras se ofrece uno anterior, no se sobrescribe.
+        let borradorTimer = null;
+        let borradorSuspendido = true;   // hasta entrar con Google y revisar si había uno
+        let borradorPendiente = null;
+
+        function borradorEstado() {
+            const v = id => (document.getElementById(id)?.value || '').trim();
+            return {
+                id: 'remision', guardado: Date.now(),
+                asesor: v('asesor-principal'), cliente: v('cliente'), nit: v('nit'), telefono: v('telefono'),
+                direccion: v('direccion'), email: v('email'), observaciones: v('observaciones'),
+                items: currentItems, payments: currentPayments,
+                colaborativa: isColaborativa, colaboradores: currentColaboradores
+            };
+        }
+
+        function borradorTieneDatos(b) {
+            return !!(b && (b.cliente || b.nit || b.telefono || (b.items || []).length || (b.payments || []).length));
+        }
+
+        function borradorProgramar() {
+            if (borradorSuspendido) return;
+            clearTimeout(borradorTimer);
+            borradorTimer = setTimeout(borradorGuardar, 800);
+        }
+
+        async function borradorGuardar() {
+            if (borradorSuspendido) return;
+            const b = borradorEstado();
+            try {
+                if (borradorTieneDatos(b)) await colaTx('borradores', 'readwrite', store => store.put(b));
+                else await colaTx('borradores', 'readwrite', store => store.delete('remision'));
+            } catch (e) { /* el navegador no deja guardar en el celular: no hay borrador */ }
+        }
+
+        async function borradorRevisarAlEntrar() {
+            let b = null;
+            try { b = await colaTx('borradores', 'readonly', store => store.get('remision')); } catch (e) { /* sin IndexedDB */ }
+            if (!borradorTieneDatos(b) || borradorTieneDatos(borradorEstado())) { borradorSuspendido = false; return; }
+            borradorPendiente = b;
+            const hace = Math.max(1, Math.round((Date.now() - (b.guardado || Date.now())) / 60000));
+            const cuando = hace < 60 ? `hace ${hace} min` : hace < 1440 ? `hace ${Math.round(hace / 60)} h` : `hace ${Math.round(hace / 1440)} día(s)`;
+            const nItems = (b.items || []).length, nPagos = (b.payments || []).length;
+            document.getElementById('borrador-aviso-texto').innerHTML =
+                `📝 <strong>Hay una remisión sin terminar en este celular</strong> (${cuando}):<br>` +
+                `${mantEsc(b.cliente || 'sin cliente')}${b.asesor ? ' · ' + mantEsc(b.asesor) : ''} · ${nItems} ítem(s) · ${nPagos} pago(s)`;
+            document.getElementById('borrador-aviso').style.display = 'block';
+        }
+
+        function borradorRecuperar() {
+            const b = borradorPendiente;
+            if (!b) return;
+            const poner = (id, valor) => { const el = document.getElementById(id); if (el) el.value = valor || ''; };
+            poner('asesor-principal', b.asesor);
+            poner('cliente', b.cliente); poner('nit', b.nit); poner('telefono', b.telefono);
+            poner('direccion', b.direccion); poner('email', b.email); poner('observaciones', b.observaciones);
+            currentItems = b.items || [];
+            currentPayments = b.payments || [];
+            currentColaboradores = b.colaboradores || [];
+            setColaborativa(!!b.colaborativa);
+            borradorPendiente = null;
+            borradorSuspendido = false;
+            document.getElementById('borrador-aviso').style.display = 'none';
+            actualizarListaItems();
+            accActualizarLista();
+            actualizarListaPagos();
+            actualizarListaColaboradores();
+            actualizarSelectColaboradores();
+            mostrarToast('✅ Remisión recuperada. Revisa los datos antes de guardar.', 4000);
+        }
+
+        async function borradorDescartar() {
+            borradorPendiente = null;
+            borradorSuspendido = false;
+            document.getElementById('borrador-aviso').style.display = 'none';
+            await borradorGuardar();   // guarda lo que haya ahora en el formulario (o borra el viejo si está vacío)
+            mostrarToast('🗑️ Remisión sin terminar descartada');
+        }
+
+        (() => {
+            const form = document.getElementById('main-content');
+            if (form) { form.addEventListener('input', borradorProgramar); form.addEventListener('change', borradorProgramar); }
+        })();
 
         function cerrarExito() {
             document.getElementById('success-modal').classList.remove('show');
@@ -5114,6 +5671,9 @@
             const textoBtn = btnGuardar ? btnGuardar.innerHTML : '';
             if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.innerHTML = '⏳ Guardando...'; }
             try {
+                // Releer el último número en Drive y tomar uno libre: otro celular pudo guardar mientras se llenaba
+                // (antes quedaban dos mantenimientos con el mismo número).
+                mantConsecutivo = await colaNumeroLibre(FOLDER_IDS.mantenimientos, 'Mantenimiento-', mantConsecutivo);
                 const numeroFormateado = String(mantConsecutivo).padStart(4, '0');
                 const docName = `Mantenimiento-${numeroFormateado}`;
                 const canvas = document.getElementById('mant-firma-canvas');
@@ -5137,16 +5697,24 @@
                     asesor_responsable: asesor,
                     firma_cliente: firmaBase64
                 };
-                await subirArchivoDrive(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.mantenimientos);
-                if (capturedPhotos['mantGeneral']) {
-                    await subirImagenDrive(capturedPhotos['mantGeneral'], `${docName}-General.jpg`, FOLDER_IDS.fotosMantenimientos);
-                }
-                if (capturedPhotos['mantFalla']) {
-                    await subirImagenDrive(capturedPhotos['mantFalla'], `${docName}-Falla.jpg`, FOLDER_IDS.fotosMantenimientos);
-                }
+                await colaSubirPrincipal(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.mantenimientos);
+                // Desde aquí el mantenimiento existe: las fotos van por la cola (si fallan, se suben solas).
+                const pasosMant = [];
+                if (capturedPhotos['mantGeneral']) pasosMant.push({ grupo: docName, tipo: 'imagen', titulo: '📸 Foto general del equipo',
+                    datos: { nombre: `${docName}-General.jpg`, carpeta: FOLDER_IDS.fotosMantenimientos, dataUrl: capturedPhotos['mantGeneral'] } });
+                if (capturedPhotos['mantFalla']) pasosMant.push({ grupo: docName, tipo: 'imagen', titulo: '📸 Foto de la falla',
+                    datos: { nombre: `${docName}-Falla.jpg`, carpeta: FOLDER_IDS.fotosMantenimientos, dataUrl: capturedPhotos['mantFalla'] } });
+                await colaAgregar(pasosMant);
                 mantConsecutivo++;
                 mantLimpiarFormulario();
-                mostrarToast(`✅ ${docName} guardado en Drive`);
+                await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                const pendientesMant = await colaPendientesDe(docName);
+                if (pendientesMant.length) {
+                    setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                    mostrarToast(`✅ ${docName} guardado. ☁️ ${pendientesMant.length} foto(s) quedaron en el celular y se suben solas (no lo guardes otra vez).`, 7000);
+                } else {
+                    mostrarToast(`✅ ${docName} guardado en Drive`);
+                }
                 await eqRegistrarDesdeMantenimiento(doc, docName, 'ingreso');   // equipo IMAX → En mantenimiento
             } catch (error) {
                 console.error('Error guardando mantenimiento:', error);
@@ -6125,7 +6693,23 @@
             document.getElementById('gar-autorizacion-modal').classList.remove('active');
         }
 
+        // Siguiente sufijo libre de una remisión: Garantia-NNNN-01, -02… (antes siempre -01: una segunda garantía
+        // de la misma remisión quedaba con el mismo nombre, y también su Prestado-).
+        async function garSiguienteSufijo(numOriginal) {
+            const re = new RegExp(`^Garantia-${numOriginal}-(\\d+)\\.json$`);
+            let max = 0;
+            (await colaListarNombres(FOLDER_IDS.garantias, 'Garantia-')).forEach(n => {   // se filtra aquí con la expresión
+                const m = n.match(re);
+                if (m) max = Math.max(max, parseInt(m[1], 10));
+            });
+            return String(max + 1).padStart(2, '0');
+        }
+
+        // Evita guardar dos veces la misma garantía (doble clic o volver a autorizar mientras sube).
+        let garGuardando = false;
+
         async function garConfirmarAutorizacion() {
+            if (garGuardando) { mostrarToast('⏳ Ya se está guardando la garantía...'); return; }
             const autorizador = document.getElementById('gar-auth-asesor').value;
             const clave       = document.getElementById('gar-auth-clave').value;
             const nota        = document.getElementById('gar-auth-nota').value.trim();
@@ -6136,9 +6720,11 @@
             if (clavesAsesores[autorizador] !== clave) { mostrarToast('❌ Clave incorrecta'); return; }
             garCerrarAutorizacion();
             mostrarToast('☁️ Guardando garantía autorizada...');
+            garGuardando = true;
+            let garGuardada = null;   // desde que el JSON está en Drive, la garantía existe
             try {
                 const numOriginal = String(garRemisionOriginal.numero).padStart(4, '0');
-                const docName = `Garantia-${numOriginal}-01`;
+                const docName = `Garantia-${numOriginal}-${await garSiguienteSufijo(numOriginal)}`;
                 const precioEntra = parsearValor(document.getElementById('gar-entra-precio').value);
                 const precioSale  = parsearValor(document.getElementById('gar-sale-precio').value);
                 const diff = precioSale - precioEntra;
@@ -6174,22 +6760,36 @@
                     autorizacion: { autorizado_por: autorizador, fecha: new Date().toISOString(), nota },
                     firma_cliente: canvas.toDataURL('image/png')
                 };
-                await subirArchivoDrive(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.garantias);
-                if (capturedPhotos['garEntra']) {
-                    await subirImagenDrive(capturedPhotos['garEntra'], `${docName}-Equipo-Entra.jpg`, FOLDER_IDS.fotosGarantias);
-                }
+                await colaSubirPrincipal(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.garantias);
+                garGuardada = docName;
+                // Desde aquí la garantía existe: foto, Prestado- e inventario van por la cola (si fallan, se suben solos).
+                const pasosGar = [];
+                if (capturedPhotos['garEntra']) pasosGar.push({ grupo: docName, tipo: 'imagen', titulo: '📸 Foto del equipo que entra',
+                    datos: { nombre: `${docName}-Equipo-Entra.jpg`, carpeta: FOLDER_IDS.fotosGarantias, dataUrl: capturedPhotos['garEntra'] } });
                 // Si el equipo que SALE fue prestado, registrarlo para el reporte de pago a prestadores
-                if (doc.equipo_que_sale.estado === 'prestado' && doc.equipo_que_sale.prestadoPor) {
-                    await garRegistrarPrestadoEntregado(doc, docName, autorizador);
-                    await prestadoresIncrementarFrecuencia(doc.equipo_que_sale.prestadoPor);
+                const prestadoGar = garArmarPrestadoEntregado(doc, docName, autorizador);
+                if (prestadoGar) pasosGar.push({ grupo: docName, tipo: 'archivo', titulo: `🤝 Prestado de ${prestadoGar.prestador}`,
+                    datos: { nombre: prestadoGar.nombre, carpeta: FOLDER_IDS.prestamosPagos, contenido: prestadoGar.contenido } });
+                pasosGar.push({ grupo: docName, tipo: 'equipos_garantia', titulo: '📱 Inventario de equipos', datos: { doc, docName } });
+                await colaAgregar(pasosGar);
+                if (prestadoGar) {
+                    try { await prestadoresIncrementarFrecuencia(doc.equipo_que_sale.prestadoPor); }
+                    catch (e) { console.error('Error actualizando frecuencia:', e); }
                 }
                 garLimpiarFormulario();
+                await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                const pendientesGar = await colaPendientesDe(docName);
+                if (pendientesGar.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
                 mostrarToast(`✅ ${docName} guardada y autorizada por ${autorizador}`);
                 mostrarExitoGarantia(doc, docName);
-                await eqRegistrarDesdeGarantia(doc, docName);   // inventario de equipos (no frena la garantía si falla)
+                colaPintarCaja('gar-success-cola', 'gar-success-drive-texto', pendientesGar, docName);
             } catch (error) {
                 console.error('Error guardando garantía:', error);
-                mostrarToast('❌ Error al guardar. Revisa consola.');
+                mostrarToast(garGuardada
+                    ? `⚠️ ${garGuardada} quedó guardada, pero falló el resumen. No la guardes otra vez.`
+                    : `❌ No se guardó la garantía (${colaMotivo(error)}). Intenta de nuevo.`, 7000);
+            } finally {
+                garGuardando = false;
             }
         }
 
@@ -7551,7 +8151,11 @@
             } catch(e) { console.error('Error consecutivo inventario:', e); }
         }
 
+        // Evita enviar dos veces la misma solicitud (varios clics mientras sube).
+        let invGuardando = false;
+
         async function invGuardarSolicitud() {
+            if (invGuardando) return;
             const descripcion = document.getElementById('inv-descripcion').value.trim();
             const cantidad    = parseInt(document.getElementById('inv-cantidad').value) || 1;
             const valor       = parsearValor(document.getElementById('inv-valor').value);
@@ -7564,7 +8168,13 @@
                 mostrarToast('⚠️ Complete descripción, motivo, disposición y asesor'); return;
             }
             mostrarToast('☁️ Enviando solicitud...');
+            invGuardando = true;
+            const btnEnviar = document.getElementById('inv-btn-enviar');
+            const textoBtn = btnEnviar ? btnEnviar.innerHTML : '';
+            if (btnEnviar) { btnEnviar.disabled = true; btnEnviar.innerHTML = '⏳ Enviando...'; }
             try {
+                // Releer el último número en Drive y tomar uno libre (otro celular pudo enviar una mientras tanto)
+                invConsecutivo = await colaNumeroLibre(FOLDER_IDS.gastos, 'BajaInv-', invConsecutivo);
                 const numF = String(invConsecutivo).padStart(4,'0');
                 const docName = `BajaInv-${numF}`;
                 const doc = {
@@ -7582,17 +8192,32 @@
                     foto_soporte2: capturedPhotos['invFoto2'] ? true : false,
                     aprobacion: null
                 };
-                await subirArchivoDrive(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.gastos);
-                if (capturedPhotos['invFoto']) await subirImagenDrive(capturedPhotos['invFoto'], `${docName}-Foto.jpg`, FOLDER_IDS.gastos);
-                if (capturedPhotos['invFoto2']) await subirImagenDrive(capturedPhotos['invFoto2'], `${docName}-Foto2.jpg`, FOLDER_IDS.gastos);
+                await colaSubirPrincipal(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.gastos);
+                // Desde aquí la solicitud existe: las fotos van por la cola (si fallan, se suben solas).
+                const pasosInv = [];
+                if (capturedPhotos['invFoto']) pasosInv.push({ grupo: docName, tipo: 'imagen', titulo: '📸 Foto de soporte',
+                    datos: { nombre: `${docName}-Foto.jpg`, carpeta: FOLDER_IDS.gastos, dataUrl: capturedPhotos['invFoto'] } });
+                if (capturedPhotos['invFoto2']) pasosInv.push({ grupo: docName, tipo: 'imagen', titulo: '📸 Foto de soporte 2',
+                    datos: { nombre: `${docName}-Foto2.jpg`, carpeta: FOLDER_IDS.gastos, dataUrl: capturedPhotos['invFoto2'] } });
+                await colaAgregar(pasosInv);
                 invConsecutivo++;
                 invLimpiarSolicitud();
-                mostrarToast(`✅ Solicitud ${docName} enviada — pendiente de aprobación`);
+                await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                const pendientesInv = await colaPendientesDe(docName);
+                if (pendientesInv.length) {
+                    setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                    mostrarToast(`✅ Solicitud ${docName} enviada. ☁️ ${pendientesInv.length} foto(s) quedaron en el celular y se suben solas.`, 7000);
+                } else {
+                    mostrarToast(`✅ Solicitud ${docName} enviada — pendiente de aprobación`);
+                }
             } catch(e) {
                 console.error('Error guardando solicitud:', e);
                 mostrarToast(String(e.message).includes('401')
                     ? '❌ Sesión de Google vencida: toca "Renovar sesión" y vuelve a enviar'
-                    : '❌ Error al enviar solicitud', 5000);
+                    : `❌ Error al enviar solicitud (${colaMotivo(e)})`, 5000);
+            } finally {
+                invGuardando = false;
+                if (btnEnviar) { btnEnviar.disabled = false; btnEnviar.innerHTML = textoBtn; }
             }
         }
 
@@ -8968,8 +9593,9 @@
             }
         }
 
-        // Se llama al guardar una remisión (después de subirla a Drive)
-        async function eqRegistrarDesdeRemision(documento, docName) {
+        // Se llama al guardar una remisión (después de subirla a Drive). lanzarError: la cola de guardado seguro
+        // necesita saber si falló para reintentar. Se puede repetir: lo que ya quedó hecho con esta remisión se salta.
+        async function eqRegistrarDesdeRemision(documento, docName, lanzarError = false) {
             const vistos = new Set();
             const ventas = (documento.items || []).filter(i => {
                 const imei = eqLimpiarImei(i.imei);
@@ -8991,6 +9617,7 @@
                     const detalle = `${docName} · ${formatMoney(it.valor)} · ${asesor}`;
                     const e = porImei.get(imei);
                     if (!e) { movs.push([imei, it.descripcion, 'Venta (no estaba en el inventario)', detalle]); continue; }
+                    if (e.estado === 'Vendido' && e.remision === docName) continue;   // reintento: ya quedó vendido en esta remisión
                     const antes = e.estado, remAntes = e.remision;
                     Object.assign(e, { estado: 'Vendido', fechaMov: hoy, ultimoMov: `Vendido en ${docName}`, precioVenta: it.valor, remision: docName });
                     cambios.push(e);
@@ -9003,6 +9630,7 @@
                     const nota = `Retoma ${docName} · estado ${rt.estado || '-'}`;
                     const detalle = `${docName} · costo ${formatMoney(rt.valor)} · ${asesor}`;
                     const e = porImei.get(imei);
+                    if (e && e.ultimoMov === `Retoma recibida en ${docName}`) continue;   // reintento: ya entró con esta remisión
                     if (e) {
                         // Ya estuvo en el inventario (p. ej. se vendió antes): empieza un ciclo nuevo
                         const antes = e.estado;
@@ -9026,6 +9654,7 @@
                 eqCargadoEn = 0;   // el próximo aviso de IMEI relee el inventario
             } catch (e) {
                 console.error('Error actualizando el inventario desde la remisión:', e);
+                if (lanzarError) throw e;   // la cola lo reintenta y lo muestra en la caja azul
                 mostrarToast(eqMensajeError(e, 'La remisión se guardó, pero no se pudo actualizar el inventario de equipos'), 8000);
             }
         }
@@ -9066,8 +9695,8 @@
 
         // ----- Fase 3: Mantenimientos y Garantías también mueven el inventario -----
         // Lee la hoja, deja que `procesar(porImei, hoy)` llene cambios / nuevos / movimientos y los escribe.
-        // Nunca lanza error: la operación del módulo ya quedó guardada, solo se avisa.
-        async function eqActualizarInventario(usuario, avisoError, procesar) {
+        // Nunca lanza error: la operación del módulo ya quedó guardada, solo se avisa (salvo lanzarError, para la cola).
+        async function eqActualizarInventario(usuario, avisoError, procesar, lanzarError = false) {
             try {
                 const id = await eqBuscarArchivo();
                 if (!id) return;   // todavía no se ha creado el inventario
@@ -9080,6 +9709,7 @@
                 eqCargadoEn = 0;
             } catch (e) {
                 console.error('Error actualizando el inventario de equipos:', e);
+                if (lanzarError) throw e;
                 mostrarToast(eqMensajeError(e, avisoError), 8000);
             }
         }
@@ -9126,7 +9756,8 @@
         // Cambio por garantía. Equipo que SALE (propio) → Vendido. Equipo que ENTRA según su destino:
         // Inventario → Por revisar (si no estaba y es iPhone, se agrega con costo = valor reconocido);
         // Proveedor / Pérdida → De baja. Los prestados que salen no se tocan (van a Pagar Prestadores).
-        async function eqRegistrarDesdeGarantia(doc, docName) {
+        // Se puede repetir (cola de guardado seguro): lo que ya quedó hecho con esta garantía se salta.
+        async function eqRegistrarDesdeGarantia(doc, docName, lanzarError = false) {
             if (!doc) return;
             const entra = doc.equipo_que_entra || {}, sale = doc.equipo_que_sale || {};
             const imeiEntra = eqLimpiarImei(entra.imei);
@@ -9139,7 +9770,9 @@
                 if (imeiEntra) {
                     const destino = entra.destino || 'inventario';
                     const e = porImei.get(imeiEntra);
-                    if (e) {
+                    if (e && String(e.ultimoMov || '').includes(docName)) {
+                        // reintento: ya entró con esta garantía
+                    } else if (e) {
                         const antes = e.estado;
                         if (destino === 'inventario') {
                             Object.assign(e, { estado: 'Por revisar', fechaIngreso: hoy, fechaMov: hoy, ultimoMov: `Devuelto en garantía (${docName})`,
@@ -9166,7 +9799,9 @@
                 if (imeiSale) {
                     const e = porImei.get(imeiSale);
                     const detalle = `${docName} · cambio de Remision-${doc.remision_original || '?'} · ${formatMoney(sale.precio || 0)}`;
-                    if (!e) {
+                    if (e && e.estado === 'Vendido' && e.remision === docName) {
+                        // reintento: ya salió con esta garantía
+                    } else if (!e) {
                         lote.movs.push([imeiSale, sale.descripcion || '', 'Salida por garantía (no estaba en el inventario)', detalle]);
                     } else {
                         const antes = e.estado;
@@ -9176,7 +9811,7 @@
                         lote.movs.push([imeiSale, eqNombre(e), 'Salida por garantía', detalle + (antes !== 'Disponible' ? ` · estaba ${antes}` : '')]);
                     }
                 }
-            });
+            }, lanzarError);
         }
 
         // Aviso debajo del IMEI en Remisiones: qué equipo es y si está disponible (solo avisa, no bloquea)
@@ -9233,12 +9868,26 @@
         const EMPRESAS_NOMBRES = negocioPorMedio('empresa');
 
         async function registrarCobrosPendientes(documento, docName) {
+            for (const c of armarCobrosPendientes(documento, docName)) {
+                try {
+                    await subirArchivoDrive(c.contenido, c.nombre, FOLDER_IDS.ingresos);
+                } catch(e) { console.error(`Error registrando cobro ${c.nombre}:`, e); }
+            }
+        }
+
+        // Arma los Cobro- de una remisión (uno por pago a financiera) sin subirlos: [{ nombre, contenido, empresa }].
+        // Lo usan registrarCobrosPendientes y la cola de guardado seguro.
+        function armarCobrosPendientes(documento, docName) {
             const pagosFinancieros = (documento.payments || [])
                 .filter(p => EMPRESAS_FINANCIERAS.includes(p.method));
-            if (pagosFinancieros.length === 0) return;
+            const archivos = [];
+            const usados = {};
             for (const pago of pagosFinancieros) {
                 const empresa = EMPRESAS_NOMBRES[pago.method] || (pago.method.charAt(0).toUpperCase() + pago.method.slice(1));
-                const nombreArch = `Cobro-${docName}-${empresa}.json`;
+                // Dos pagos a la misma empresa en una remisión: el segundo lleva "-2" (antes quedaban dos archivos con
+                // el mismo nombre; la cola revisa el nombre para no duplicar y se habría saltado el segundo).
+                usados[empresa] = (usados[empresa] || 0) + 1;
+                const nombreArch = `Cobro-${docName}-${empresa}${usados[empresa] > 1 ? '-' + usados[empresa] : ''}.json`;
                 const registro = {
                     tipo: 'cobro_pendiente', estado: 'pendiente',
                     empresa, metodo: pago.method, remision: docName,
@@ -9249,23 +9898,35 @@
                     referencia_venta: pago.reference || null,
                     ingreso_registrado: null
                 };
-                try {
-                    await subirArchivoDrive(JSON.stringify(registro, null, 2), nombreArch, FOLDER_IDS.ingresos);
-                } catch(e) { console.error(`Error registrando cobro ${nombreArch}:`, e); }
+                archivos.push({ nombre: nombreArch, contenido: JSON.stringify(registro, null, 2), empresa });
             }
+            return archivos;
         }
 
         async function registrarPrestadosEnDrive(documento, docName) {
-            const itemsPrestados = documento.items.filter(i => i.estado === 'prestado' && i.prestadoPor);
-            if (itemsPrestados.length === 0) return;
+            for (const a of armarPrestadosPendientes(documento, docName)) {
+                try {
+                    await subirArchivoDrive(a.contenido, a.nombre, FOLDER_IDS.prestamosPagos);
+                } catch (e) { console.error(`Error registrando prestado ${a.nombre}:`, e); }
+            }
+        }
+
+        // Arma los Prestado- de una remisión (uno por prestador) sin subirlos: [{ nombre, contenido, prestador }].
+        // Lo usan registrarPrestadosEnDrive y la cola de guardado seguro. El formato no cambia.
+        function armarPrestadosPendientes(documento, docName) {
+            const itemsPrestados = (documento.items || []).filter(i => i.estado === 'prestado' && i.prestadoPor);
             const porPrestador = {};
             itemsPrestados.forEach(item => {
                 const key = item.prestadoPor.trim();
                 if (!porPrestador[key]) porPrestador[key] = [];
                 porPrestador[key].push(item);
             });
+            const archivos = [];
+            const usados = {};
             for (const [prestador, items] of Object.entries(porPrestador)) {
-                const nombreArchivo = `Prestado-${docName}-${prestador.replace(/\s+/g, '-')}.json`;
+                const base = `Prestado-${docName}-${prestador.replace(/\s+/g, '-')}`;
+                usados[base] = (usados[base] || 0) + 1;   // nombres iguales tras cambiar espacios por guiones
+                const nombreArchivo = `${base}${usados[base] > 1 ? '-' + usados[base] : ''}.json`;
                 const registro = {
                     tipo: 'prestado_pendiente', estado: 'pendiente',
                     prestador, remision: docName,
@@ -9279,18 +9940,26 @@
                     total_costo: items.reduce((s, i) => s + (i.costo || 0), 0),
                     pago: null
                 };
-                try {
-                    await subirArchivoDrive(JSON.stringify(registro, null, 2), nombreArchivo, FOLDER_IDS.prestamosPagos);
-                } catch (e) { console.error(`Error registrando prestado ${nombreArchivo}:`, e); }
+                archivos.push({ nombre: nombreArchivo, contenido: JSON.stringify(registro, null, 2), prestador });
             }
+            return archivos;
         }
 
         // Registra el equipo que SALE en una garantía cuando fue prestado.
         // Usa EXACTAMENTE el mismo formato que registrarPrestadosEnDrive y nombre 'Prestado-...'
         // para que el módulo "Pagar Prestadores" lo recoja automáticamente.
         async function garRegistrarPrestadoEntregado(doc, docName, asesor) {
+            const a = garArmarPrestadoEntregado(doc, docName, asesor);
+            if (!a) return;
+            try {
+                await subirArchivoDrive(a.contenido, a.nombre, FOLDER_IDS.prestamosPagos);
+            } catch (e) { console.error(`Error registrando prestado de garantía ${a.nombre}:`, e); }
+        }
+
+        // Arma el Prestado- del equipo que sale en una garantía (o null si no fue prestado): { nombre, contenido, prestador }.
+        function garArmarPrestadoEntregado(doc, docName, asesor) {
             const sale = doc.equipo_que_sale;
-            if (!sale || sale.estado !== 'prestado' || !sale.prestadoPor) return;
+            if (!sale || sale.estado !== 'prestado' || !sale.prestadoPor) return null;
             const prestador = sale.prestadoPor.trim();
             const nombreArchivo = `Prestado-${docName}-${prestador.replace(/\s+/g, '-')}.json`;
             const registro = {
@@ -9307,9 +9976,7 @@
                 total_costo: sale.costo || 0,
                 pago: null
             };
-            try {
-                await subirArchivoDrive(JSON.stringify(registro, null, 2), nombreArchivo, FOLDER_IDS.prestamosPagos);
-            } catch (e) { console.error(`Error registrando prestado de garantía ${nombreArchivo}:`, e); }
+            return { nombre: nombreArchivo, contenido: JSON.stringify(registro, null, 2), prestador };
         }
 
         // Cuadro de éxito de garantía: cliente, equipo que entra/sale, pago adicional,
