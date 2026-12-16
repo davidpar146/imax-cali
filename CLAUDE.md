@@ -190,6 +190,18 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `CONFIG_FILES` es solo respaldo. `clavesParsear()` tolera comas faltantes/sobrantes.
 - **Subida de archivos**: helpers `subirArchivoDrive(...)` y `subirImagenDrive(...)`.
 - **Registro en Sheets**: `agregarFilaExcel(...)`.
+- **Pagar Prestadores — pago por equipo**: `prestConfirmarPago` relee cada `Prestado-…`, verifica que siga
+  `pendiente` y que el equipo (posición `_idx`, mismo IMEI y descripción) no esté pagado, y marca SOLO los equipos
+  elegidos (`pagado: true`, `fecha_pago`). Cada pago se agrega a `pagos[]` (`monto` = costo de los equipos de ese
+  archivo, `monto_lote` = lo digitado, `equipos[]`). El archivo pasa a `pagado` (y guarda también `pago`, por
+  compatibilidad) solo cuando todos sus equipos lo están. `prestCargar` no lista equipos con `pagado: true`;
+  lo pagado del resumen sale de `prestMontoPagado` (`pagos[]` o, en archivos viejos, `pago.monto`).
+- **Ingresos — cobros parciales**: un cobro `parcial` sigue a la vista (`ingEstaAbierto`) hasta cobrar el saldo
+  (`ingSaldo` = `monto_esperado` − lo recibido). Los pagos se suman en `abonos[]` (`ingAbonosDe`: en cobros viejos
+  el `ingreso_registrado` parcial es el primer abono) con `monto_recibido`, `diferencia` y `plazo_dias`;
+  `ingreso_registrado` queda como resumen. `ingAplicarPago` relee cada cobro antes de escribir, salta los que ya
+  no están abiertos, revisa la respuesta de Drive y, si una escritura falla, se detiene y dice cuánto falta.
+  Botón `ing-btn-aplicar` bloqueado mientras aplica (`ingAplicando`).
 - **Compatibilidad entre módulos**: el módulo "Pagar Prestadores" detecta archivos cuyo nombre
   empieza por `Prestado-` en la carpeta `prestamosPagos`, con `estado: 'pendiente'` y un array
   `equipos[]`. Cualquier registro nuevo de equipo prestado DEBE seguir ese mismo formato para que
