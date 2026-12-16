@@ -869,6 +869,15 @@
         /* Validación de formularios (val…) */
         .val-error { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25) !important; }
         .item-list.val-error, .payment-list.val-error, .card.val-error { outline: 3px solid var(--danger); outline-offset: 3px; border-radius: 10px; min-height: 1.5rem; }
+        /* Fase 3: comprobante por WhatsApp en el modal de éxito de Remisiones (prefijo comp-) */
+        #success-modal .success-content { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
+        .comp-encabezado { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; margin-bottom: 0.75rem; }
+        .comp-logo { max-height: 56px; max-width: 180px; object-fit: contain; }
+        .comp-negocio { font-weight: 800; font-size: 1.1rem; letter-spacing: 0.03em; color: var(--gray-800); }
+        .comp-tel { font-size: 0.875rem; color: var(--gray-600); }
+        .comp-btn-whatsapp { width: 100%; margin-top: 1rem; background: #25D366; color: white; font-weight: 700; }
+        .comp-btn-whatsapp:active { background: #1ebe5a; }
+        .comp-nota { font-size: 0.8rem; color: var(--gray-500); margin-top: 0.35rem; }
     </style>
 </head>
 <body>
@@ -1286,6 +1295,12 @@
     <!-- Modal Éxito (con FECHA agregada) -->
     <div id="success-modal" class="success-modal">
         <div class="success-content">
+            <!-- Fase 3: encabezado del comprobante (logo y teléfono salen de CONFIG_NEGOCIO; compPintarEncabezado) -->
+            <div id="comp-encabezado" class="comp-encabezado">
+                <img id="comp-logo" class="comp-logo" alt="" style="display:none;">
+                <div class="comp-negocio negocio-nombre">IMAX CALI</div>
+                <div id="comp-tel-negocio" class="comp-tel" style="display:none;"></div>
+            </div>
             <div class="success-icon">✓</div>
             <h2 style="margin-bottom: 1rem;">¡Documento Guardado!</h2>
             <div style="background: var(--gray-50); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: left;">
@@ -1321,7 +1336,10 @@
             <p id="success-drive-texto" style="font-size: 0.875rem; color: var(--gray-500);">
                 ✅ Datos guardados en Google Drive
             </p>
-            <button class="btn btn-primary" onclick="cerrarExito()" style="margin-top: 1.5rem;">Aceptar</button>
+            <!-- Fase 3: comprobante por WhatsApp (compEnviarWhatsApp) -->
+            <button id="comp-btn-whatsapp" class="btn comp-btn-whatsapp" onclick="compEnviarWhatsApp()">📲 Enviar comprobante por WhatsApp</button>
+            <div id="comp-whatsapp-nota" class="comp-nota"></div>
+            <button class="btn btn-primary" onclick="cerrarExito()" style="margin-top: 1rem;">Aceptar</button>
         </div>
     </div>
 
@@ -5110,6 +5128,8 @@
                     const colabNombres = currentColaboradores.map(c => c.nombre).join(', ');
                     modalAsesores = `${asesor}, ${colabNombres}`;
                 }
+                // Copia de la venta para el comprobante por WhatsApp (el mensaje nunca usa costo ni prestador).
+                try { compUltimaVenta = JSON.parse(JSON.stringify(documento)); } catch (e) { compUltimaVenta = null; }
 
                 limpiarTodo();
 
@@ -5130,6 +5150,7 @@
                 const totalPagado = modalPayments.reduce((sum, p) => sum + p.amount, 0);
                 document.getElementById('success-total').textContent = formatMoney(totalPagado);
                 colaPintarCaja('success-cola', 'success-drive-texto', pendientes, docName);
+                try { compPrepararModal(); } catch (e) { console.error('Comprobante:', e); }   // nunca frena la venta
                 document.getElementById('success-modal').classList.add('show');
 
             } catch (error) {
@@ -5274,6 +5295,154 @@
 
         function cerrarExito() {
             document.getElementById('success-modal').classList.remove('show');
+        }
+
+        // ============= COMPROBANTE POR WHATSAPP (Fase 3, prefijo comp…) =============
+        // compArmarMensaje recibe una remisión con el mismo formato del JSON guardado en Drive, así la
+        // podrá reusar "Buscar Remisión". El mensaje NUNCA lleva costo, prestador, estado ni notas internas.
+        let compUltimaVenta = null;   // la última remisión guardada en este celular (botón 📲 del modal)
+
+        // Nombre del medio de pago para el cliente (los que ya no están en el menú quedan para remisiones viejas).
+        function compNombreMedio(m) {
+            const deMenu = (CONFIG_NEGOCIO.mediosPago.find(x => x.valor === m) || {}).nombre;
+            const viejos = { transferencia: 'Transferencia', tarjeta: 'Tarjeta', credito: 'Crédito Banco de Bogotá',
+                             gora: 'Gora', coordinadora: 'Coordinadora', ecredit: 'E-Credit' };
+            return deMenu || viejos[m] || m || 'Pago';
+        }
+
+        // Celular colombiano → número para wa.me (57 + 10 dígitos que empiezan por 3); si no, null.
+        function compTelefonoColombia(tel) {
+            const probar = t => {
+                let d = String(t || '').replace(/\D/g, '');
+                if (d.startsWith('00')) d = d.slice(2);
+                if (d.length === 10 && d[0] === '3') return '57' + d;
+                if (d.length === 12 && d.startsWith('573')) return d;
+                return null;
+            };
+            // "300 123 4567 / 311 222 3333": si el campo trae dos números, se usa el primero.
+            return probar(tel) || probar(String(tel || '').split(/[\/,;]/)[0]);
+        }
+
+        // Fecha y hora de la remisión en hora de Colombia ("16/12/2026, 3:45 p. m.").
+        function compFechaHora(fechaISO) {
+            try {
+                return new Date(fechaISO).toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit',
+                    month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+            } catch (e) { return formatearFechaCorta(fechaISO); }
+        }
+
+        // Descripción para el cliente: sin el código interno del accesorio ni el "(Obsequio)" del final.
+        function compDescripcion(item) {
+            let d = String(item.descripcion || '').trim();
+            if (item.tipo === 'accesorio' && item.codigo && d.startsWith(item.codigo + ' · ')) d = d.slice(item.codigo.length + 3);
+            if (item.obsequio) d = d.replace(/\s*\(Obsequio\)\s*$/i, '');
+            return d || 'Producto';
+        }
+
+        function compArmarMensaje(doc) {
+            const n = CONFIG_NEGOCIO;
+            const L = [];
+            L.push(`*${n.nombre}*`);
+            if (n.telefono) L.push(`📞 ${n.telefono}`);
+            L.push('');
+            L.push(`🧾 *Remisión N.º ${String(doc.numero || '').padStart(4, '0')}*`);
+            if (doc.fecha) L.push(`📅 ${compFechaHora(doc.fecha)}`);
+            L.push(`👤 Cliente: ${doc.cliente || '-'}`);
+            const colab = (doc.colaboradores || []).map(c => (c && c.nombre) || c).filter(Boolean);
+            L.push(`🙋 Asesor: ${[doc.asesor, ...colab].filter(Boolean).join(', ') || '-'}`);
+
+            L.push('', '*Productos*');
+            const items = doc.items || [];
+            items.forEach(it => {
+                const cant = Number(it.cantidad) || 1;
+                const pre = cant > 1 ? `${cant} × ` : '';
+                const total = Number(it.total != null ? it.total : cant * (Number(it.valor) || 0)) || 0;
+                if (it.obsequio) L.push(`• 🎁 ${pre}${compDescripcion(it)} — Obsequio`);
+                else L.push(`• ${pre}${compDescripcion(it)} — ${formatMoney(total)}`);
+                if (it.imei) L.push(`   IMEI: ${it.imei}`);
+            });
+            const totalVenta = doc.totalItems != null ? Number(doc.totalItems) || 0
+                : items.reduce((s, i) => s + (Number(i.total) || 0), 0);
+            L.push('', `*Total de la venta: ${formatMoney(totalVenta)}*`);
+
+            const pagos = doc.payments || [];
+            if (pagos.length) {
+                L.push('', '*Pagos*');
+                pagos.forEach(p => {
+                    let nombre = compNombreMedio(p.method);
+                    if (p.method === 'otro' && p.reference) nombre += ` (${p.reference})`;
+                    L.push(`• ${nombre}: ${formatMoney(Number(p.amount) || 0)}`);
+                    if (p.recargoMonto > 0) {
+                        if (p.recargoForma === 'descontado' && p.cupoUsado) {
+                            L.push(`   Cupo usado ${formatMoney(p.cupoUsado)} − recargo ${p.recargoPct}% (${formatMoney(p.recargoMonto)})`);
+                        } else {
+                            const forma = recFormaLabel(p.recargoForma);
+                            L.push(`   + Recargo ${p.recargoPct}%: ${formatMoney(p.recargoMonto)}${forma ? ` (${forma})` : ''}`);
+                        }
+                    }
+                    if (p.retomaItem) {
+                        const r = p.retomaItem;
+                        L.push(`   ${r.descripcion || 'Equipo recibido'}${r.imei ? ` · IMEI: ${r.imei}` : ''}`);
+                    }
+                });
+            }
+            const totalPagado = doc.totalPaid != null ? Number(doc.totalPaid) || 0
+                : pagos.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+            L.push('', `*Total pagado: ${formatMoney(totalPagado)}*`);
+            const recargos = Number(doc.totalRecargos) || pagos.reduce((s, p) => s + (Number(p.recargoMonto) || 0), 0);
+            if (recargos > 0) L.push(`Recargos financieros: ${formatMoney(recargos)} (aparte del valor de la venta)`);
+            if (totalVenta > totalPagado) L.push(`⏳ Saldo pendiente: ${formatMoney(totalVenta - totalPagado)}`);
+
+            L.push('', '¡Gracias por su compra! 🙌');
+            return L.join('\n');
+        }
+
+        // Encabezado del modal: logo y teléfono solo si están definidos en CONFIG_NEGOCIO.
+        function compPintarEncabezado() {
+            const logo = document.getElementById('comp-logo');
+            const tel = document.getElementById('comp-tel-negocio');
+            if (logo) {
+                if (CONFIG_NEGOCIO.logo) { logo.src = CONFIG_NEGOCIO.logo; logo.style.display = ''; }
+                else { logo.removeAttribute('src'); logo.style.display = 'none'; }
+            }
+            if (tel) {
+                tel.textContent = CONFIG_NEGOCIO.telefono ? `📞 ${CONFIG_NEGOCIO.telefono}` : '';
+                tel.style.display = CONFIG_NEGOCIO.telefono ? '' : 'none';
+            }
+        }
+
+        // Deja listo el modal de éxito para la última venta: encabezado y nota del botón 📲.
+        function compPrepararModal() {
+            compPintarEncabezado();
+            const btn = document.getElementById('comp-btn-whatsapp');
+            const nota = document.getElementById('comp-whatsapp-nota');
+            const v = compUltimaVenta;
+            if (btn) btn.style.display = v ? '' : 'none';
+            if (!nota) return;
+            if (!v) { nota.textContent = ''; return; }
+            const num = compTelefonoColombia(v.telefono);
+            nota.textContent = num
+                ? `Se abre el chat de ${num.slice(2, 5)} ${num.slice(5, 8)} ${num.slice(8)}`
+                : 'El teléfono no es un celular colombiano: en WhatsApp eliges el contacto';
+        }
+
+        function compUrlWhatsApp(doc) {
+            const num = compTelefonoColombia(doc.telefono);
+            const texto = encodeURIComponent(compArmarMensaje(doc));
+            return num ? `https://wa.me/${num}?text=${texto}` : `https://wa.me/?text=${texto}`;
+        }
+
+        function compEnviarWhatsApp(doc) {
+            const v = doc || compUltimaVenta;
+            if (!v) { mostrarToast('⚠️ No hay una venta para enviar'); return; }
+            const url = compUrlWhatsApp(v);
+            const w = window.open(url, '_blank');
+            if (!w) {
+                // Ventana bloqueada: abrir con un enlace normal (no saca de la app).
+                const a = document.createElement('a');
+                a.href = url; a.target = '_blank'; a.rel = 'noopener';
+                document.body.appendChild(a); a.click(); a.remove();
+            }
         }
 
         function limpiarTodo() {
