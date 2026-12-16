@@ -122,6 +122,16 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   lleva más de un día (`COLA_ATRASO_MS`) se avisa al entrar. Los contadores (frecuencia de prestadores, popularidad de
   accesorios) NO van a la cola (sumarían dos veces). Todo flujo nuevo que suba a Drive después de su archivo principal
   debe usar la cola.
+- **Comprobante por WhatsApp (Fase 3, `comp…`)**: el modal de éxito de Remisiones trae encabezado `comp-encabezado`
+  (nombre; logo y teléfono de `CONFIG_NEGOCIO.logo` / `.telefono` solo si están definidos, `compPintarEncabezado`) y el
+  botón `comp-btn-whatsapp` → `compEnviarWhatsApp()`. `guardarDocumento` copia la remisión en `compUltimaVenta` antes de
+  `limpiarTodo` y llama `compPrepararModal()` dentro de try/catch (nunca frena la venta). `compArmarMensaje(doc)` recibe
+  una remisión con el formato del JSON de Drive (sirve para remisiones viejas y para "Buscar Remisión"): número, fecha
+  en hora de Colombia, cliente, asesor(es), ítems con precio e IMEI (accesorio sin su código, obsequio 🎁), total,
+  pagos con recargo (`recFormaLabel`; ADDI con cupo usado), retoma con IMEI, total pagado, recargos aparte, saldo
+  pendiente y "¡Gracias por su compra! 🙌". **Nunca** lleva costo, prestador, estado, notas ni NIT.
+  `compTelefonoColombia` → `57` + celular de 10 dígitos que empieza por 3 (abre el chat directo); si no, `wa.me/?text=`
+  para elegir el contacto (lo dice `comp-whatsapp-nota`).
 - **Borrador de remisión (`borrador…`)**: el formulario se guarda en IndexedDB (`imax_cola`, almacén `borradores`, id
   `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
   y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);
