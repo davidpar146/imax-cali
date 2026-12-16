@@ -6313,10 +6313,13 @@
             }
         }
 
-        // Lo pagado en un Prestado-: suma de pagos[] (pago por equipo) o el pago único de archivos antiguos.
+        // Lo pagado en un Prestado-: suma de pagos[] (pago por equipo). En archivos antiguos `pago.monto` es el
+        // total de TODO el lote (se repetía en cada archivo), así que se cuenta el costo de sus equipos.
         function prestMontoPagado(doc) {
             if (Array.isArray(doc.pagos)) return doc.pagos.reduce((s, p) => s + (Number(p.monto) || 0), 0);
-            return Number(doc.pago?.monto) || 0;
+            if (doc.estado !== 'pagado') return 0;
+            const costos = (doc.equipos || []).reduce((s, e) => s + (Number(e.costo) || 0), 0);
+            return Number(doc.total_costo) || costos;
         }
 
         function prestRenderizar(grupos, resumenArchivo) {

@@ -195,7 +195,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   elegidos (`pagado: true`, `fecha_pago`). Cada pago se agrega a `pagos[]` (`monto` = costo de los equipos de ese
   archivo, `monto_lote` = lo digitado, `equipos[]`). El archivo pasa a `pagado` (y guarda también `pago`, por
   compatibilidad) solo cuando todos sus equipos lo están. `prestCargar` no lista equipos con `pagado: true`;
-  lo pagado del resumen sale de `prestMontoPagado` (`pagos[]` o, en archivos viejos, `pago.monto`).
+  lo pagado del resumen sale de `prestMontoPagado` (`pagos[]` o, en archivos viejos pagados, su `total_costo`:
+  su `pago.monto` es el total de todo el lote, repetido en cada archivo).
 - **Ingresos — cobros parciales**: un cobro `parcial` sigue a la vista (`ingEstaAbierto`) hasta cobrar el saldo
   (`ingSaldo` = `monto_esperado` − lo recibido). Los pagos se suman en `abonos[]` (`ingAbonosDe`: en cobros viejos
   el `ingreso_registrado` parcial es el primer abono) con `monto_recibido`, `diferencia` y `plazo_dias`;
