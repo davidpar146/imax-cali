@@ -130,6 +130,29 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   Drive (`colaNumeroLibre`) antes de guardar (Bajas: bloqueo `invGuardando` + `inv-btn-enviar`); Garantías usa el
   siguiente sufijo libre (`garSiguienteSufijo`: -01, -02…, antes siempre -01) y se bloquea con `garGuardando`. Después
   de su JSON, fotos, `Prestado-` de garantía e inventario de garantía van por la cola.
+- **Protecciones (Fase 2)** — reglas para TODO código nuevo:
+  - Texto escrito por personas (cliente, descripción, notas, nombres, archivos de Drive) que se pinta con `innerHTML`
+    pasa por `escHtml()` (`mantEsc` es un alias); un valor dentro de `onclick="fn(…)"` va con `jsArg()` (sin comillas
+    alrededor), o mejor en `data-*`. Nombres de prestador en ids / onclick de Pagar Prestadores: `prestCodNombre()`.
+  - Filas a Sheets con `USER_ENTERED` pasan cada celda por `celdaTexto()` (antepone `'` a lo que empieza por = + - @ o
+    son solo dígitos: IMEI, NIT, teléfono quedan como texto y no hay fórmulas). Con `RAW` no hace falta.
+  - Fechas que se guardan: `fechaLocalISO()` (hora de Colombia con `-05:00`), nunca `new Date().toISOString()` (UTC: después
+    de las 7 p. m. quedaba con fecha del día siguiente). Fecha por defecto de un `<input type="date">`: `fechaLocalDia()`.
+    Para mostrar una fecha guardada usar `formatearFechaCorta()`, no `.slice(0,10)` (los registros viejos están en UTC).
+  - Librerías externas con versión exacta + `integrity` (SRI) + `crossorigin="anonymous"`: `html5-qrcode@2.3.8` y
+    `tesseract.js@5.1.1`. Si se cambia la versión, recalcular el hash (sha384) del archivo exacto.
+  - Reescribir un archivo existente de Drive (PATCH): releerlo justo antes (`resp.ok`, que sea del `tipo` esperado y que
+    siga en el estado esperado), revisar la respuesta del PATCH y bloquear el botón mientras escribe. Así lo hacen
+    `mantGuardarNovedad` (`mantNovedadGuardando`; si otro celular agregó una novedad, pregunta; fotos de soporte por la
+    cola, desde la 2.ª novedad con `-N` en el nombre), `invProcesarDecision` (`invDecidiendo`; si ya fue decidida no la
+    toca), `prestConfirmarPago` e `ingAplicarPago`. La lista compartida de prestadores se fusiona con la de Drive antes de
+    guardarse (`prestadoresFusionarConDrive`) para no borrar lo que agregó otro celular.
+  - Validación (`val…`): `valMarcarCampo(id, mensaje)` dice qué falta, lo pinta en rojo (`.val-error`) y lleva la pantalla
+    hasta él; `valConfirmar(titulo, html, si, no)` → Promise<boolean> (modal `val-confirm-modal`) para preguntar sin
+    bloquear. `guardarDocumento` marca asesor / cliente / NIT / teléfono / ítems / pagos y, si los pagos no cuadran,
+    pregunta "Falta $X" / "Los pagos superan…". IMEI de ítems y retomas (`agregarItem` / `agregarPago`, ahora async):
+    se guardan sin espacios y si no tienen 15 dígitos o no pasan Luhn (`valImeiProblema`) se pregunta y se deja seguir.
+    El OCR (`extraerIMEI`) toma el IMEI principal y usa solo lo que va antes de "IMEI2" en cada línea.
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
   comprobante (sin referencia). Recargos: ADDI 17% fijo; Banco de Bogotá 6% fijo; Datáfono 5% o 6% que elige el asesor

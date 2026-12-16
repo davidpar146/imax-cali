@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Sistema</title>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-    <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
     <script src="https://apis.google.com/js/api.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
@@ -866,6 +866,9 @@
         .cola-item { border: 1px solid var(--gray-200); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; font-size: 0.85rem; }
         .cola-item small { color: var(--gray-500); }
         .cola-atraso { background: #fef2f2; border: 2px solid var(--danger); color: #991b1b; border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; font-size: 0.85rem; font-weight: 600; }
+        /* Validación de formularios (val…) */
+        .val-error { border-color: var(--danger) !important; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25) !important; }
+        .item-list.val-error, .payment-list.val-error, .card.val-error { outline: 3px solid var(--danger); outline-offset: 3px; border-radius: 10px; min-height: 1.5rem; }
     </style>
 </head>
 <body>
@@ -1657,7 +1660,7 @@
                     </button>
                 </div>
             </div>
-            <button class="btn btn-success" onclick="mantGuardarNovedad()">💾 Guardar Novedad</button>
+            <button class="btn btn-success" id="mant-btn-guardar-novedad" onclick="mantGuardarNovedad()">💾 Guardar Novedad</button>
         </div>
     </div>
 
@@ -2558,6 +2561,18 @@
         </div>
     </div>
 
+    <!-- Confirmación de validación (módulo val…): IMEI dudoso, pagos que no cuadran -->
+    <div id="val-confirm-modal" class="modal" style="z-index:2500;">
+        <div class="modal-content" style="max-width:420px;">
+            <h3 id="val-confirm-titulo" style="margin-bottom:0.6rem;"></h3>
+            <div id="val-confirm-texto" style="font-size:0.92rem; line-height:1.45; margin-bottom:1rem;"></div>
+            <div style="display:flex; gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" id="val-confirm-no" style="flex:1;" onclick="valResponder(false)">Corregir</button>
+                <button type="button" class="btn btn-primary" id="val-confirm-si" style="flex:1;" onclick="valResponder(true)">Seguir así</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast" class="toast"></div>
     <!-- Aviso de sesión de Google por vencer / vencida (módulo sesion…) -->
     <div id="sesion-aviso" style="display:none; position:fixed; top:0; left:0; right:0; z-index:3000; background:var(--danger); color:white; padding:0.6rem 1rem; font-size:0.9rem; font-weight:600; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,0.25);">
@@ -2752,6 +2767,32 @@
             return new Intl.NumberFormat('es-CO', {
                 style: 'currency', currency: 'COP', minimumFractionDigits: 0
             }).format(valor);
+        }
+
+        // ── Fase 2: protecciones ──────────────────────────────────────────
+        // escHtml: todo texto escrito por una persona (cliente, descripción, notas, nombres…) pasa por aquí antes de
+        // pintarse con innerHTML, para que algo como <img onerror=…> se vea como texto y nunca se ejecute.
+        function escHtml(s) {
+            return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+        // jsArg: valor para un argumento de una función en un onclick: lo vuelve texto JS y lo escapa para el atributo.
+        function jsArg(v) {
+            return escHtml(JSON.stringify(v == null ? '' : String(v)));
+        }
+        // celdaTexto: texto que va a Sheets con USER_ENTERED. Si empieza por = + - @ (fórmula) o son solo dígitos
+        // (IMEI, NIT, teléfono) se antepone ' para que Sheets lo guarde como texto tal cual.
+        function celdaTexto(v) {
+            if (typeof v !== 'string') return v;
+            return /^[=+\-@]/.test(v) || /^\d+$/.test(v) ? "'" + v : v;
+        }
+        // fechaLocalISO: fecha y hora de Colombia (−05:00, sin horario de verano). Con toISOString() (UTC) lo hecho
+        // después de las 7 p. m. quedaba con la fecha del día siguiente.
+        function fechaLocalISO(d = new Date()) {
+            return new Date(d.getTime() - 5 * 3600000).toISOString().replace('Z', '-05:00');
+        }
+        function fechaLocalDia(d = new Date()) {
+            return fechaLocalISO(d).slice(0, 10);
         }
 
         // CAMBIO #3: Función para fecha corta dd/mm/yyyy
@@ -2984,7 +3025,7 @@
                     spreadsheetId: SPREADSHEET_ID,
                     range: 'Remisiones!A:R',
                     valueInputOption: 'USER_ENTERED',
-                    resource: { values: filas }
+                    resource: { values: filas.map(f => f.map(celdaTexto)) }   // IMEI/NIT como texto, sin fórmulas
                 });
             } catch (error) {
                 console.error('Error agregando fila a Excel:', error);
@@ -3525,11 +3566,35 @@
             }
         }
 
+        // Antes de reescribir la lista compartida se lee la de Drive y se suman los prestadores que otro celular
+        // agregó (si no, se borrarían). La frecuencia queda en la mayor de las dos. Si no se puede leer, sigue igual.
+        async function prestadoresFusionarConDrive() {
+            if (!prestadoresFileId) return;
+            try {
+                const resp = await fetch(
+                    `https://www.googleapis.com/drive/v3/files/${prestadoresFileId}?alt=media`,
+                    { headers: { 'Authorization': 'Bearer ' + accessToken } }
+                );
+                if (!resp.ok) return;
+                const data = await resp.json();
+                if (!data || !Array.isArray(data.prestadores)) return;
+                for (const r of data.prestadores) {
+                    if (!r || !r.nombre) continue;
+                    const local = prestadoresLista.find(p => normalizarPrestador(p.nombre) === normalizarPrestador(r.nombre));
+                    if (!local) prestadoresLista.push({ nombre: r.nombre, frecuencia: r.frecuencia || 0 });
+                    else local.frecuencia = Math.max(local.frecuencia || 0, r.frecuencia || 0);
+                }
+            } catch (e) {
+                console.error('No se pudo releer la lista de prestadores:', e);
+            }
+        }
+
         // Guarda la lista en Drive
         async function prestadoresGuardarLista() {
+            await prestadoresFusionarConDrive();
             const contenido = JSON.stringify({
                 prestadores: prestadoresLista,
-                ultima_actualizacion: new Date().toISOString()
+                ultima_actualizacion: fechaLocalISO()
             }, null, 2);
             try {
                 if (prestadoresFileId) {
@@ -3578,7 +3643,7 @@
                 else if (tenue) clases += ' tenue';
                 // Sin contador visible (CAMBIO solicitado)
                 return `<button type="button" class="${clases}"
-                    onclick="prestadoresSeleccionar('${p.nombre.replace(/'/g, "\\'")}')">${p.nombre}</button>`;
+                    onclick="prestadoresSeleccionar(${jsArg(p.nombre)})">${escHtml(p.nombre)}</button>`;
             }).join('');
 
             // Chip OTRO solo al final cuando ya no quedan más por mostrar
@@ -3635,7 +3700,7 @@
             if (existente) {
                 warning.innerHTML = `
                     <div class="prest-duplicado-warning">
-                        ⚠️ Ya existe: <strong>${existente.nombre}</strong> — Se seleccionará el existente al confirmar.
+                        ⚠️ Ya existe: <strong>${escHtml(existente.nombre)}</strong> — Se seleccionará el existente al confirmar.
                     </div>`;
             } else {
                 warning.innerHTML = '';
@@ -3810,11 +3875,9 @@
             if (!texto) return null;
             const lineas = texto.split('\n').map(l => l.trim()).filter(Boolean);
 
-            // PASO 1: Líneas que dicen "IMEI" pero NO "IMEI2"
-            const lineasIMEI = lineas.filter(l => {
-                const lower = l.toLowerCase();
-                return /\bimei\b/i.test(lower) && !/\bimei\s*2\b/i.test(lower);
-            });
+            // PASO 1: Líneas que dicen "IMEI" pero NO "IMEI2". Si una línea trae los dos, se usa lo que va antes de "IMEI2".
+            const antesDeImei2 = l => l.split(/\bimei\s*2\b/i)[0];
+            const lineasIMEI = lineas.map(antesDeImei2).filter(l => /\bimei\b/i.test(l));
 
             // PASO 2: Extraer 15 dígitos válidos
             for (const linea of lineasIMEI) {
@@ -3829,9 +3892,8 @@
             }
 
             // PASO 3: Fallback - buscar 15 dígitos en líneas que NO sean IMEI2
-            for (const linea of lineas) {
-                const lower = linea.toLowerCase();
-                if (/\bimei\s*2\b/i.test(lower)) continue;
+            for (const lineaCompleta of lineas) {
+                const linea = antesDeImei2(lineaCompleta);
                 const matches = linea.match(/\d[\d\s]{13,30}\d/g) || [];
                 for (const match of matches) {
                     const digitos = match.replace(/\D/g, '');
@@ -3855,6 +3917,70 @@
                 suma += d;
             }
             return suma % 10 === 0;
+        }
+
+        // ============= VALIDACIÓN DE FORMULARIOS (prefijo val…, Fase 2) =============
+        // valMarcarCampo: dice qué falta, lo pinta en rojo y lleva la pantalla hasta él.
+        // valConfirmar: pregunta "¿seguir así?" sin bloquear (IMEI dudoso, pagos que no cuadran).
+        let valResolver = null;
+
+        function valMarcarCampo(id, mensaje) {
+            mostrarToast('⚠️ ' + mensaje, 4000);
+            const el = document.getElementById(id);
+            if (!el) return;
+            const esCampo = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+            el.classList.add('val-error');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (esCampo) {
+                setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) {} }, 400);
+                const quitar = () => {
+                    el.classList.remove('val-error');
+                    el.removeEventListener('input', quitar);
+                    el.removeEventListener('change', quitar);
+                };
+                el.addEventListener('input', quitar);
+                el.addEventListener('change', quitar);
+            } else {
+                setTimeout(() => el.classList.remove('val-error'), 4000);
+            }
+        }
+
+        // texto puede llevar HTML: quien llama escapa los datos con escHtml.
+        function valConfirmar(titulo, texto, textoSi = 'Seguir así', textoNo = 'Corregir') {
+            if (valResolver) valResponder(false);
+            document.getElementById('val-confirm-titulo').textContent = titulo;
+            document.getElementById('val-confirm-texto').innerHTML = texto;
+            document.getElementById('val-confirm-si').textContent = textoSi;
+            document.getElementById('val-confirm-no').textContent = textoNo;
+            document.getElementById('val-confirm-modal').classList.add('active');
+            return new Promise(resolve => { valResolver = resolve; });
+        }
+
+        function valResponder(si) {
+            document.getElementById('val-confirm-modal').classList.remove('active');
+            const resolver = valResolver;
+            valResolver = null;
+            if (resolver) resolver(!!si);
+        }
+
+        // null si el IMEI está bien; si no, el motivo en palabras sencillas.
+        function valImeiProblema(imei) {
+            const limpio = String(imei || '').replace(/\s+/g, '');
+            if (!/^\d+$/.test(limpio)) return 'tiene letras o símbolos (un IMEI son solo números)';
+            if (limpio.length !== 15) return `tiene ${limpio.length} dígitos (un IMEI tiene 15)`;
+            if (!validarLuhn(limpio)) return 'no pasa la prueba del dígito verificador: puede haber un número mal digitado';
+            return null;
+        }
+
+        // true = seguir. Si el IMEI no pasa, pregunta; si eligen corregir, marca el campo.
+        async function valConfirmarImei(imei, campoId, deQue) {
+            const problema = valImeiProblema(imei);
+            if (!problema) return true;
+            const seguir = await valConfirmar('📱 Revisa el IMEI',
+                `El IMEI ${deQue} <strong>${escHtml(imei)}</strong> ${problema}.<br><br>` +
+                'Revísalo en el equipo (*#06#). Si está bien así, puedes seguir.');
+            if (!seguir) valMarcarCampo(campoId, 'Corrige el IMEI');
+            return seguir;
         }
 
 
@@ -4026,9 +4152,9 @@
             cont.innerHTML = '<div class="acc-titulo-lista">Accesorios agregados</div>' +
                 accs.map(a => `<div class="acc-item">
                     <div class="acc-info">
-                        <div class="acc-item-title">🎁 ${a.descripcion}</div>
+                        <div class="acc-item-title">🎁 ${escHtml(a.descripcion)}</div>
                         <div class="acc-item-detail">${a.obsequio ? a.cantidad + ' × Obsequio' : a.cantidad + ' × ' + formatMoney(a.valor) + ' = ' + formatMoney(a.total)}</div>
-                        <span class="acc-cat-badge">${a.categoria}</span>${a.obsequio ? '<span class="acc-gift-badge">🎁 Obsequio</span>' : ''}
+                        <span class="acc-cat-badge">${escHtml(a.categoria)}</span>${a.obsequio ? '<span class="acc-gift-badge">🎁 Obsequio</span>' : ''}
                     </div>
                     <button class="acc-del" onclick="accEliminar('${a.id}')" title="Quitar accesorio">×</button>
                 </div>`).join('') +
@@ -4077,7 +4203,7 @@
         async function accGuardarPopularidad() {
             const contenido = JSON.stringify({
                 popularidad: accPopularidad,
-                ultima_actualizacion: new Date().toISOString()
+                ultima_actualizacion: fechaLocalISO()
             }, null, 2);
             try {
                 if (accPopFileId) {
@@ -4148,13 +4274,13 @@
             const yaAgregados = currentColaboradores.map(c => c.nombre);
             container.innerHTML = disponibles.map(nombre => {
                 const marcado = yaAgregados.includes(nombre);
-                return `<button type="button" onclick="toggleColaborador('${nombre}', ${!marcado})"
+                return `<button type="button" onclick="toggleColaborador(${jsArg(nombre)}, ${!marcado})"
                     style="padding:0.55rem 1rem; border-radius:20px; font-size:0.9rem; font-weight:600;
                            cursor:pointer; transition:all 0.15s; white-space:nowrap;
                            ${marcado
                                ? 'background:#2563eb; color:white; border:2px solid #1d4ed8; box-shadow:0 2px 6px rgba(37,99,235,0.35);'
                                : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200); box-shadow:0 1px 3px rgba(0,0,0,0.08);'}">
-                    ${marcado ? '✓ ' : ''}${nombre}</button>`;
+                    ${marcado ? '✓ ' : ''}${escHtml(nombre)}</button>`;
             }).join('');
         }
 
@@ -4187,15 +4313,15 @@
             actualizarSelectColaboradores();
         }
 
-        function agregarItem() {
+        async function agregarItem() {
             const descripcion = document.getElementById('item-descripcion').value.trim();
             const cantidad = parseInt(document.getElementById('item-cantidad').value) || 1;
             const valor = parsearValor(document.getElementById('item-valor').value);
-            const imei = document.getElementById('item-imei').value.trim();
+            const imei = document.getElementById('item-imei').value.replace(/\s+/g, '');   // sin espacios (35 123456… → 35123456…)
             const notas = document.getElementById('item-notas').value.trim();
 
-            if (!descripcion) { mostrarToast('⚠️ Ingrese una descripción'); return; }
-            if (!imei) { mostrarToast('⚠️ El IMEI es obligatorio'); return; }
+            if (!descripcion) { valMarcarCampo('item-descripcion', 'Falta la descripción del dispositivo'); return; }
+            if (!imei) { valMarcarCampo('item-imei', 'El IMEI es obligatorio'); return; }
             if (!currentEstado) {
                 mostrarToast('⚠️ Seleccione el estado del equipo');
                 document.getElementById('estado-warning').style.display = 'block';
@@ -4206,6 +4332,9 @@
                 mostrarToast('⚠️ Selecciona quién presta el equipo');
                 return;
             }
+            // IMEI de 15 dígitos + Luhn: si no pasa se pregunta y se deja seguir (al editar, solo si cambió).
+            const imeiAntes = itemEditandoId !== null ? (currentItems.find(i => i.id === itemEditandoId) || {}).imei : null;
+            if (imei !== imeiAntes && !(await valConfirmarImei(imei, 'item-imei', 'del dispositivo'))) return;
 
             const costo = parsearValor(document.getElementById('item-costo').value);
 
@@ -4270,15 +4399,15 @@
                 <div class="item-card">
                     <div class="item-header">
                         <div style="flex: 1;">
-                            <div class="item-title">${item.descripcion}</div>
-                            ${item.imei ? `<div class="item-detail">📱 IMEI: ${item.imei}</div>` : ''}
+                            <div class="item-title">${escHtml(item.descripcion)}</div>
+                            ${item.imei ? `<div class="item-detail">📱 IMEI: ${escHtml(item.imei)}</div>` : ''}
                             <div class="item-detail">
                                 Cantidad: ${item.cantidad} × ${formatMoney(item.valor)} = ${formatMoney(item.total)}
                             </div>
                             ${item.costo > 0 ? `<div class="item-detail" style="color: var(--gray-500);">💰 Costo: ${formatMoney(item.costo)}</div>` : ''}
-                            ${item.prestadoPor ? `<div class="item-detail" style="color: #d97706;">🤝 Prestado por: ${item.prestadoPor}</div>` : ''}
-                            ${item.notas ? `<div class="item-detail">📝 ${item.notas}</div>` : ''}
-                            <span class="badge badge-${item.estado}">${item.estado === 'propio' ? '🏢 Propio' : '🤝 Prestado'}</span>
+                            ${item.prestadoPor ? `<div class="item-detail" style="color: #d97706;">🤝 Prestado por: ${escHtml(item.prestadoPor)}</div>` : ''}
+                            ${item.notas ? `<div class="item-detail">📝 ${escHtml(item.notas)}</div>` : ''}
+                            <span class="badge badge-${escHtml(item.estado)}">${item.estado === 'propio' ? '🏢 Propio' : '🤝 Prestado'}</span>
                         </div>
                         <div class="item-actions">
                             <button class="btn-icon edit" onclick="editarItem(${item.id})" title="Editar ítem">✏️</button>
@@ -4469,7 +4598,7 @@
             box.innerHTML = html;
         }
 
-        function agregarPago() {
+        async function agregarPago() {
             const method = document.getElementById('payment-method').value;
             let amount = parsearValor(document.getElementById('payment-amount').value);
             // Los medios "solo foto" no llevan referencia (evita guardar una escrita para otro medio)
@@ -4506,9 +4635,10 @@
             const payment = { id: Date.now(), method, amount, reference, photos: { ...capturedPhotos } };
             if (method === 'retoma') {
                 const retomaDesc = document.getElementById('retoma-descripcion').value.trim();
-                const retomaImei = document.getElementById('retoma-imei').value.trim();
-                if (!retomaDesc) { mostrarToast('⚠️ Ingrese descripción del equipo en retoma'); return; }
-                if (!retomaImei) { mostrarToast('⚠️ Ingrese IMEI del equipo en retoma'); return; }
+                const retomaImei = document.getElementById('retoma-imei').value.replace(/\s+/g, '');
+                if (!retomaDesc) { valMarcarCampo('retoma-descripcion', 'Ingrese descripción del equipo en retoma'); return; }
+                if (!retomaImei) { valMarcarCampo('retoma-imei', 'Ingrese IMEI del equipo en retoma'); return; }
+                if (!(await valConfirmarImei(retomaImei, 'retoma-imei', 'de la retoma'))) return;
                 payment.retomaItem = {
                     descripcion: retomaDesc,
                     cantidad: parseInt(document.getElementById('retoma-cantidad').value) || 1,
@@ -4561,13 +4691,13 @@
                     <div style="display: flex; justify-content: space-between; align-items: start;">
                         <div style="flex: 1;">
                             <div style="font-weight: 600;">${methodNames[pay.method]}</div>
-                            ${pay.reference ? `<div class="item-detail">Ref: ${pay.reference}</div>` : ''}
+                            ${pay.reference ? `<div class="item-detail">Ref: ${escHtml(pay.reference)}</div>` : ''}
                             ${pay.photos && Object.keys(pay.photos).length > 0 ? '<div class="item-detail">📷 Con fotos adjuntas</div>' : ''}
                             ${pay.retomaItem ? `
                                 <div style="margin-top: 0.5rem; padding: 0.5rem; background: #fef3c7; border-radius: 6px;">
-                                    <strong>📱 ${pay.retomaItem.descripcion}</strong>
-                                    <div class="item-detail">IMEI: ${pay.retomaItem.imei}</div>
-                                    <div class="item-detail">Estado: ${pay.retomaItem.estado}</div>
+                                    <strong>📱 ${escHtml(pay.retomaItem.descripcion)}</strong>
+                                    <div class="item-detail">IMEI: ${escHtml(pay.retomaItem.imei)}</div>
+                                    <div class="item-detail">Estado: ${escHtml(pay.retomaItem.estado)}</div>
                                 </div>` : ''}
                             <div style="font-size: 1.125rem; font-weight: 700; color: var(--success); margin-top: 0.5rem;">
                                 ${formatMoney(pay.amount)}
@@ -4828,15 +4958,30 @@
             const nit = document.getElementById('nit').value.trim();
             const telefono = document.getElementById('telefono').value.trim();
 
-            if (!asesor || !cliente || !nit || !telefono) {
-                mostrarToast('⚠️ Complete todos los campos obligatorios');
-                return;
-            }
+            // Decir qué falta, marcarlo en rojo y llevar la pantalla hasta él.
+            if (!asesor) { valMarcarCampo('asesor-principal', 'Falta elegir el Asesor Principal'); return; }
+            if (!cliente) { valMarcarCampo('cliente', 'Falta el nombre del cliente'); return; }
+            if (!nit) { valMarcarCampo('nit', 'Falta el NIT/CC del cliente'); return; }
+            if (!telefono) { valMarcarCampo('telefono', 'Falta el teléfono del cliente'); return; }
             if (currentItems.length === 0) {
-                mostrarToast('⚠️ Agregue al menos un ítem'); return;
+                valMarcarCampo('item-descripcion', 'Agregue al menos un dispositivo o accesorio'); return;
             }
             if (currentPayments.length === 0) {
-                mostrarToast('⚠️ Agregue al menos un método de pago'); return;
+                valMarcarCampo('payment-method', 'Agregue al menos un método de pago'); return;
+            }
+            // Pagos que no cuadran: avisar y pedir confirmar (no bloquea: puede haber saldo pendiente).
+            const totalVenta = currentItems.reduce((s, i) => s + (i.total || 0), 0);
+            const totalPagos = currentPayments.reduce((s, p) => s + (p.amount || 0), 0);
+            if (totalVenta !== totalPagos) {
+                const falta = totalVenta > totalPagos;
+                const seguir = await valConfirmar(falta ? '💰 Los pagos no completan la venta' : '💰 Los pagos superan la venta',
+                    (falta ? `Falta <strong>${formatMoney(totalVenta - totalPagos)}</strong> por pagar.`
+                           : `Los pagos superan el total en <strong>${formatMoney(totalPagos - totalVenta)}</strong>.`) +
+                    `<br>Total de la venta: ${formatMoney(totalVenta)} · Pagado: ${formatMoney(totalPagos)}` +
+                    `<br><br>${falta ? '¿Guardar la remisión con saldo pendiente?' : '¿Guardar la remisión así?'}`,
+                    'Guardar así', 'Revisar pagos');
+                if (!seguir) { valMarcarCampo('payments-list', 'Revisa los pagos'); return; }
+                if (remisionGuardando) return;   // se tocó Guardar otra vez mientras se preguntaba
             }
 
             mostrarToast('☁️ Verificando consecutivo...');
@@ -4859,7 +5004,7 @@
                     const qNumero = `(name='${docName}.json' or name='${docName}.lock') and '${folderId}' in parents and trashed=false`;
                     const checkResponse = await gapi.client.drive.files.list({ q: qNumero, fields: 'files(id, name)' });
                     if (checkResponse.result.files.length > 0) { numero++; intentos++; continue; }
-                    const lockContent = JSON.stringify({ locked: true, by: asesor, at: new Date().toISOString() });
+                    const lockContent = JSON.stringify({ locked: true, by: asesor, at: fechaLocalISO() });
                     const lockResult = await subirArchivoDrive(lockContent, `${docName}.lock`, folderId, 'application/json');
                     lockFileId = lockResult.id;
                     await new Promise(resolve => setTimeout(resolve, 500));
@@ -4888,7 +5033,7 @@
                 mostrarToast('☁️ Consecutivo reservado, subiendo documento...');
                 const numeroFormateado = String(numero).padStart(4, '0');
                 const docName = `Remision-${numeroFormateado}`;
-                const fechaISO = new Date().toISOString();
+                const fechaISO = fechaLocalISO();
 
                 const documento = {
                     tipo: 'remision', numero,
@@ -4978,8 +5123,8 @@
                 const itemsList = document.getElementById('success-items');
                 itemsList.innerHTML = modalItems.map(item => {
                     const showIMEI = item.imei && item.imei.length > 12;
-                    if (showIMEI) return `<li>${item.descripcion} - IMEI: ${item.imei}</li>`;
-                    return `<li>${item.descripcion}</li>`;
+                    if (showIMEI) return `<li>${escHtml(item.descripcion)} - IMEI: ${escHtml(item.imei)}</li>`;
+                    return `<li>${escHtml(item.descripcion)}</li>`;
                 }).join('');
 
                 const totalPagado = modalPayments.reduce((sum, p) => sum + p.amount, 0);
@@ -5378,7 +5523,7 @@
                 const anulacion = {
                     tipo: 'anulacion', remisionAnulada: numeroFormateado,
                     asesor, motivo,
-                    fechaAnulacion: new Date().toISOString(),
+                    fechaAnulacion: fechaLocalISO(),
                     validadoPorClave: true
                 };
                 const jsonResult = await subirArchivoDrive(
@@ -5406,7 +5551,7 @@
             try {
                 await gapi.client.sheets.spreadsheets.values.append({
                     spreadsheetId: SPREADSHEET_ID, range: 'Remisiones!A:N',
-                    valueInputOption: 'USER_ENTERED', resource: { values: [fila] }
+                    valueInputOption: 'USER_ENTERED', resource: { values: [fila.map(celdaTexto)] }
                 });
             } catch (error) { console.error('Error agregando anulación a Excel:', error); }
         }
@@ -5508,7 +5653,7 @@
             container.innerHTML = todos.map(d => `
                 <div class="damage-list-item">
                     <div class="damage-dot" style="background:${d.color};"></div>
-                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${d.descripcion}</span>
+                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${escHtml(d.descripcion)}</span>
                     <button onclick="mantEliminarDanoPorId(${d.id}, '${d.cara}')">×</button>
                 </div>`).join('');
         }
@@ -5624,13 +5769,13 @@
             const todos = [...new Set([...ASESORES_FIJOS, ...desdeDrive])].sort();
             container.innerHTML = todos.map(nombre => {
                 const marcado = mantAsesorActual === nombre;
-                return `<button type="button" onclick="mantSeleccionarAsesor('${nombre}')"
+                return `<button type="button" onclick="mantSeleccionarAsesor(${jsArg(nombre)})"
                     style="padding:0.55rem 1rem; border-radius:20px; font-size:0.9rem; font-weight:600;
                            cursor:pointer; transition:all 0.15s; white-space:nowrap;
                            ${marcado
                                ? 'background:#2563eb; color:white; border:2px solid #1d4ed8; box-shadow:0 2px 6px rgba(37,99,235,0.35);'
                                : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200); box-shadow:0 1px 3px rgba(0,0,0,0.08);'}">
-                    ${marcado ? '✓ ' : ''}${nombre}</button>`;
+                    ${marcado ? '✓ ' : ''}${escHtml(nombre)}</button>`;
             }).join('');
         }
 
@@ -5680,7 +5825,7 @@
                 const firmaBase64 = esCliente ? canvas.toDataURL('image/png') : null;
                 const doc = {
                     tipo: 'mantenimiento', numero: mantConsecutivo,
-                    fecha_ingreso: new Date().toISOString(),
+                    fecha_ingreso: fechaLocalISO(),
                     origen: mantOrigen,   // 'imax' (equipo propio) | 'cliente'
                     cliente: esCliente
                         ? { nombre, telefono, identificacion: document.getElementById('mant-cliente-id').value.trim() }
@@ -5859,10 +6004,7 @@
         let mantListaDocs = {};                 // fileId -> { fileId, fileName, doc } de la última carga
         const mantGruposAbiertos = new Set();   // grupos expandidos (se conservan al recargar la lista)
 
-        function mantEsc(s) {
-            return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
-                ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
+        function mantEsc(s) { return escHtml(s); }   // alias: el escape general es escHtml (Fase 2)
 
         function mantRenderGrupo(key, titulo, ayuda, color, items) {
             const abierto = mantGruposAbiertos.has(key);
@@ -5889,7 +6031,7 @@
             const nombre = fileName.replace('.json', '');
             if (!doc) {
                 return `<div style="background:var(--gray-50); border-radius:8px; padding:0.6rem 0.7rem; margin-bottom:0.45rem; font-size:0.82rem;">
-                    <strong>${nombre}</strong> · <span style="color:var(--danger);">no se pudo leer</span></div>`;
+                    <strong>${escHtml(nombre)}</strong> · <span style="color:var(--danger);">no se pudo leer</span></div>`;
             }
             const estado = doc.estado_actual || 'recibido';
             const novedades = doc.novedades || [];
@@ -5905,15 +6047,15 @@
                 <div style="background:var(--gray-50); border-radius:8px; padding:0.6rem 0.7rem; margin-bottom:0.45rem;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
                         <div style="min-width:0;">
-                            <div style="font-weight:700; font-size:0.88rem;">${nombre}${doc.origen === 'imax' ? ' <span style="font-size:0.68rem; background:#dbeafe; color:#1e40af; border-radius:10px; padding:0.05rem 0.4rem;">🏢 ' + CONFIG_NEGOCIO.nombreCorto + '</span>' : ''}</div>
+                            <div style="font-weight:700; font-size:0.88rem;">${escHtml(nombre)}${doc.origen === 'imax' ? ' <span style="font-size:0.68rem; background:#dbeafe; color:#1e40af; border-radius:10px; padding:0.05rem 0.4rem;">🏢 ' + CONFIG_NEGOCIO.nombreCorto + '</span>' : ''}</div>
                             <div style="font-size:0.75rem; color:var(--gray-600);">${mantEsc(doc.cliente?.nombre || '-')} · ${mantEsc(doc.equipo?.descripcion || '-')}</div>
                             <div style="font-size:0.72rem; color:var(--gray-500);">${fecha}</div>
                         </div>
-                        <span class="mant-estado-badge ${MANT_ESTADO_CLASE[estado] || ''}" style="white-space:nowrap;">${MANT_ESTADO_LABELS[estado] || estado}</span>
+                        <span class="mant-estado-badge ${MANT_ESTADO_CLASE[estado] || ''}" style="white-space:nowrap;">${MANT_ESTADO_LABELS[estado] || escHtml(estado)}</span>
                     </div>
                     <div style="display:flex; gap:0.4rem; margin-top:0.5rem;">
                         <button class="btn btn-secondary" style="flex:1; padding:0.45rem; font-size:0.8rem;" onclick="mantVerDetalle('${fileId}')">🔎 Detalle</button>
-                        <button class="btn btn-primary" style="flex:1; padding:0.45rem; font-size:0.8rem;" onclick="mantAbrirNovedad('${docResumen}')">➕ Novedad</button>
+                        <button class="btn btn-primary" style="flex:1; padding:0.45rem; font-size:0.8rem;" onclick="mantAbrirNovedad(${jsArg(docResumen)})">➕ Novedad</button>
                         <a href="https://drive.google.com/file/d/${fileId}/view" target="_blank" class="btn btn-secondary"
                            style="flex:0.6; padding:0.45rem; font-size:0.8rem; text-align:center; text-decoration:none;">📄 Drive</a>
                     </div>
@@ -5956,7 +6098,7 @@
                 </div>`;
             const firma = (src, titulo) => src ? `
                 <div style="margin-top:0.4rem;"><div style="font-size:0.75rem; color:var(--gray-500);">${titulo}</div>
-                <img src="${src}" alt="${titulo}" style="max-width:100%; max-height:110px; background:white; border:1px solid var(--gray-200); border-radius:6px;"></div>` : '';
+                <img src="${escHtml(src)}" alt="${titulo}" style="max-width:100%; max-height:110px; background:white; border:1px solid var(--gray-200); border-radius:6px;"></div>` : '';
             const dinero = v => v ? formatMoney(v) : '';
 
             // 📥 Ingreso
@@ -6067,9 +6209,9 @@
             const equipo  = mantNovedadDoc.equipo?.descripcion || '-';
             const imei    = mantNovedadDoc.equipo?.imei || '-';
             document.getElementById('mant-novedad-info').innerHTML = `
-                <strong>${mantNovedadDoc.fileName.replace('.json','')}</strong><br>
-                👤 ${cliente} · 📱 ${equipo}<br>
-                <span style="color:var(--gray-500);">IMEI: ${imei}</span>`;
+                <strong>${escHtml(mantNovedadDoc.fileName.replace('.json',''))}</strong><br>
+                👤 ${escHtml(cliente)} · 📱 ${escHtml(equipo)}<br>
+                <span style="color:var(--gray-500);">IMEI: ${escHtml(imei)}</span>`;
             document.querySelectorAll('#mant-novedad-estados .estado-mant-btn')
                 .forEach(b => b.classList.remove('active'));
             const anticipo = mantNovedadDoc.anticipo || 0;
@@ -6157,7 +6299,7 @@
             const listaDanos = todos.map(d => `
                 <div class="damage-list-item">
                     <div class="damage-dot" style="background:${d.color};"></div>
-                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${d.descripcion}</span>
+                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${escHtml(d.descripcion)}</span>
                 </div>`).join('');
             container.innerHTML = `
                 <p style="font-size:0.8rem; color:var(--gray-600); margin-bottom:0.5rem; font-weight:600;">
@@ -6232,10 +6374,13 @@
             mantNovedadFirmaCtx = null;
         }
 
+        let mantNovedadGuardando = false;   // evita guardar la misma novedad dos veces (doble toque)
+
         async function mantGuardarNovedad() {
+            if (mantNovedadGuardando || !mantNovedadDoc) return;
             const texto = document.getElementById('mant-novedad-texto').value.trim();
             if (!mantNovedadEstado) { mostrarToast('⚠️ Selecciona el nuevo estado'); return; }
-            if (!texto) { mostrarToast('⚠️ Escribe una descripción de la novedad'); return; }
+            if (!texto) { valMarcarCampo('mant-novedad-texto', 'Escribe una descripción de la novedad'); return; }
             const esCierre = ESTADOS_CON_CIERRE.includes(mantNovedadEstado);
             const precioFinal = parsearValor(document.getElementById('mant-novedad-precio-final').value);
             const anticipo    = mantNovedadDoc.anticipo || 0;
@@ -6243,15 +6388,42 @@
             const metodo      = document.getElementById('mant-novedad-metodo-pago').value;
             let firmaBase64 = null;
             if (esCierre) firmaBase64 = document.getElementById('mant-novedad-firma-canvas').toDataURL('image/png');
+            const docInfo = mantNovedadDoc;
+            const fotoPago     = capturedPhotos['mantSoportePago'] || null;
+            const fotoAnticipo = capturedPhotos['mantSoporteAnticipo'] || null;
+            mantNovedadGuardando = true;
+            const btn = document.getElementById('mant-btn-guardar-novedad');
+            const textoBtn = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Guardando novedad...'; }
             mostrarToast('☁️ Guardando novedad...');
             try {
+                // Leer fresco justo antes de reescribir: nunca escribir encima de una respuesta de error.
                 const getResp = await fetch(
-                    `https://www.googleapis.com/drive/v3/files/${mantNovedadDoc.fileId}?alt=media`,
+                    `https://www.googleapis.com/drive/v3/files/${docInfo.fileId}?alt=media`,
                     { headers: { 'Authorization': 'Bearer ' + accessToken } }
                 );
+                if (!getResp.ok) {
+                    if (getResp.status === 401) sesionMostrarAviso(true);
+                    throw new Error(`Drive upload failed: ${getResp.status} - no se pudo leer el mantenimiento`);
+                }
                 const docOriginal = await getResp.json();
+                if (!docOriginal || typeof docOriginal !== 'object' || docOriginal.error ||
+                    (docOriginal.tipo && docOriginal.tipo !== 'mantenimiento')) {
+                    throw new Error('El archivo no es un mantenimiento válido; no se modificó');
+                }
+                // ¿Alguien agregó una novedad desde otro celular mientras se llenaba esta?
+                const antes = (docInfo.novedades || []).length;
+                const ahora = (docOriginal.novedades || []).length;
+                if (ahora !== antes) {
+                    const ultima = docOriginal.novedades[ahora - 1] || {};
+                    const seguir = await valConfirmar('🔄 Este mantenimiento cambió',
+                        `Mientras llenabas esta novedad se agregó otra desde otro celular` +
+                        `${ultima.estado ? ` (estado: <strong>${escHtml(ultima.estado)}</strong>)` : ''}.<br><br>¿Agregar la tuya de todas formas?`,
+                        'Agregar', 'Cancelar');
+                    if (!seguir) { mantCerrarNovedad(); setTimeout(() => mantCargarLista(), 300); return; }
+                }
                 const novedad = {
-                    fecha: new Date().toISOString(),
+                    fecha: fechaLocalISO(),
                     estado: mantNovedadEstado, texto,
                     pago: precioFinal > 0 ? {
                         precio_final: precioFinal, anticipo, saldo,
@@ -6262,28 +6434,47 @@
                 if (!docOriginal.novedades) docOriginal.novedades = [];
                 docOriginal.novedades.push(novedad);
                 docOriginal.estado_actual = mantNovedadEstado;
-                const numStr = mantNovedadDoc.fileName.replace('Mantenimiento-','').replace('.json','');
+                const numStr = docInfo.fileName.replace('Mantenimiento-','').replace('.json','');
                 const docName = `Mantenimiento-${numStr}`;
                 const patchForm = new FormData();
-                patchForm.append('metadata', new Blob([JSON.stringify({ name: mantNovedadDoc.fileName })], { type: 'application/json' }));
+                patchForm.append('metadata', new Blob([JSON.stringify({ name: docInfo.fileName })], { type: 'application/json' }));
                 patchForm.append('file', new Blob([JSON.stringify(docOriginal, null, 2)], { type: 'application/json' }));
-                await fetch(
-                    `https://www.googleapis.com/upload/drive/v3/files/${mantNovedadDoc.fileId}?uploadType=multipart`,
+                const patchResp = await fetch(
+                    `https://www.googleapis.com/upload/drive/v3/files/${docInfo.fileId}?uploadType=multipart`,
                     { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + accessToken }, body: patchForm }
                 );
-                if (capturedPhotos['mantSoportePago']) {
-                    await subirImagenDrive(capturedPhotos['mantSoportePago'], `${docName}-Soporte-Pago.jpg`, FOLDER_IDS.fotosMantenimientos);
+                if (!patchResp.ok) {
+                    if (patchResp.status === 401) sesionMostrarAviso(true);
+                    throw new Error(`Drive upload failed: ${patchResp.status} - no se guardó la novedad`);
                 }
-                if (capturedPhotos['mantSoporteAnticipo']) {
-                    await subirImagenDrive(capturedPhotos['mantSoporteAnticipo'], `${docName}-Soporte-Anticipo.jpg`, FOLDER_IDS.fotosMantenimientos);
-                }
+                // Desde aquí la novedad existe: las fotos van por la cola (si fallan se suben solas; no se repite la novedad).
+                // Desde la 2.ª novedad el nombre lleva su número, para no confundirse con la foto de una novedad anterior.
+                const suf = docOriginal.novedades.length > 1 ? `-${docOriginal.novedades.length}` : '';
+                const pasosNov = [];
+                if (fotoPago) pasosNov.push({ grupo: docName + suf, tipo: 'imagen', titulo: '📸 Soporte de pago',
+                    datos: { nombre: `${docName}-Soporte-Pago${suf}.jpg`, carpeta: FOLDER_IDS.fotosMantenimientos, dataUrl: fotoPago } });
+                if (fotoAnticipo) pasosNov.push({ grupo: docName + suf, tipo: 'imagen', titulo: '📸 Soporte de anticipo',
+                    datos: { nombre: `${docName}-Soporte-Anticipo${suf}.jpg`, carpeta: FOLDER_IDS.fotosMantenimientos, dataUrl: fotoAnticipo } });
                 mantCerrarNovedad();
-                mostrarToast(`✅ Novedad guardada — Estado: ${docOriginal.estado_actual}`);
+                if (pasosNov.length) {
+                    await colaAgregar(pasosNov);
+                    await colaProcesar({ forzar: true, esperar: true, grupo: docName + suf });
+                }
+                const pendientesNov = pasosNov.length ? await colaPendientesDe(docName + suf) : [];
+                if (pendientesNov.length) {
+                    setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                    mostrarToast(`✅ Novedad guardada. ☁️ ${pendientesNov.length} foto(s) quedaron en el celular y se suben solas (no la guardes otra vez).`, 7000);
+                } else {
+                    mostrarToast(`✅ Novedad guardada — Estado: ${docOriginal.estado_actual}`);
+                }
                 await eqRegistrarDesdeMantenimiento(docOriginal, docName, 'novedad', precioFinal);   // cierre de equipo IMAX
                 setTimeout(() => mantCargarLista(), 800);
             } catch (err) {
                 console.error('Error guardando novedad:', err);
-                mostrarToast('❌ Error al guardar novedad. Revisa consola.');
+                mostrarToast(mantMensajeError(err), 6000);
+            } finally {
+                mantNovedadGuardando = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = textoBtn; }
             }
         }
 
@@ -6336,10 +6527,10 @@
                 resultado.innerHTML = `
                     <div class="gar-remision-encontrada">
                         <strong>✅ Remisión-${numeroFormateado} encontrada</strong>
-                        <span>Cliente: ${garRemisionOriginal.cliente || '-'}</span><br>
+                        <span>Cliente: ${escHtml(garRemisionOriginal.cliente || '-')}</span><br>
                         <span>Fecha: ${new Date(garRemisionOriginal.fecha).toLocaleDateString('es-CO')}</span><br>
-                        <span>Asesor: ${garRemisionOriginal.asesor || '-'}</span><br>
-                        ${primerItem ? `<span>Equipo: ${primerItem.descripcion}</span>` : ''}
+                        <span>Asesor: ${escHtml(garRemisionOriginal.asesor || '-')}</span><br>
+                        ${primerItem ? `<span>Equipo: ${escHtml(primerItem.descripcion)}</span>` : ''}
                     </div>`;
                 mostrarToast('✅ Remisión encontrada');
             } catch (e) {
@@ -6408,7 +6599,7 @@
             container.innerHTML = todos.map(d => `
                 <div class="damage-list-item">
                     <div class="damage-dot" style="background:${d.color};"></div>
-                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${d.descripcion}</span>
+                    <span>${d.cara === 'frente' ? '📱' : '🔄'} ${escHtml(d.descripcion)}</span>
                     <button onclick="garEliminarDanoPorId(${d.id},'${d.cara}')">×</button>
                 </div>`).join('');
         }
@@ -6519,7 +6710,7 @@
                 if (seleccionado) clases += ' selected';
                 else if (tenue) clases += ' tenue';
                 return `<button type="button" class="${clases}"
-                    onclick="garSalePrestadoresSeleccionar('${p.nombre.replace(/'/g, "\\'")}')">${p.nombre}</button>`;
+                    onclick="garSalePrestadoresSeleccionar(${jsArg(p.nombre)})">${escHtml(p.nombre)}</button>`;
             }).join('');
             const chipOtroHTML = mostrarOtroAlFinal ? `
                 <button type="button" class="prest-chip prest-chip-otro${garSalePrestadorSeleccionado === '__OTRO__' ? ' selected' : ''}"
@@ -6568,7 +6759,7 @@
             if (existente) {
                 warning.innerHTML = `
                     <div class="prest-duplicado-warning">
-                        ⚠️ Ya existe: <strong>${existente.nombre}</strong> — Se seleccionará el existente al confirmar.
+                        ⚠️ Ya existe: <strong>${escHtml(existente.nombre)}</strong> — Se seleccionará el existente al confirmar.
                     </div>`;
             } else {
                 warning.innerHTML = '';
@@ -6662,12 +6853,12 @@
             const diff = precioSale - precioEntra;
             document.getElementById('gar-resumen-autorizacion').innerHTML = `
                 <div class="gar-resumen-row"><span>Remisión original:</span><span>Remision-${numOriginal}</span></div>
-                <div class="gar-resumen-row"><span>Cliente:</span><span>${garRemisionOriginal.cliente || '-'}</span></div>
+                <div class="gar-resumen-row"><span>Cliente:</span><span>${escHtml(garRemisionOriginal.cliente || '-')}</span></div>
                 <div class="gar-resumen-row"><span>Tipo:</span><span>${garTipoActual.replace(/_/g,' ')}</span></div>
-                <div class="gar-resumen-row"><span>Equipo entra:</span><span>${entraDesc}</span></div>
-                <div class="gar-resumen-row"><span>IMEI entra:</span><span>${entraImei}</span></div>
-                <div class="gar-resumen-row"><span>Equipo sale:</span><span>${saleDesc}</span></div>
-                <div class="gar-resumen-row"><span>IMEI sale:</span><span>${saleImei}</span></div>
+                <div class="gar-resumen-row"><span>Equipo entra:</span><span>${escHtml(entraDesc)}</span></div>
+                <div class="gar-resumen-row"><span>IMEI entra:</span><span>${escHtml(entraImei)}</span></div>
+                <div class="gar-resumen-row"><span>Equipo sale:</span><span>${escHtml(saleDesc)}</span></div>
+                <div class="gar-resumen-row"><span>IMEI sale:</span><span>${escHtml(saleImei)}</span></div>
                 <div class="gar-resumen-row"><span>Diferencia:</span>
                     <span style="font-weight:700; color:${diff > 0 ? 'var(--warning)' : diff < 0 ? 'var(--success)' : 'var(--gray-700)'};">
                         ${diff > 0 ? 'Cobrar ' : diff < 0 ? 'Devolver ' : 'Sin diferencia '}${diff !== 0 ? formatMoney(Math.abs(diff)) : ''}
@@ -6675,7 +6866,7 @@
                 </div>
                 <div class="gar-resumen-row"><span>Destino equipo:</span><span>${garDestinoActual}</span></div>
                 ${garSaleEstado === 'prestado' && salePrestadoPor
-                    ? `<div class="gar-resumen-row"><span>Equipo sale (prestado):</span><span style="color:#d97706; font-weight:700;">🤝 ${salePrestadoPor}${parsearValor(document.getElementById('gar-sale-costo').value) > 0 ? ' · ' + formatMoney(parsearValor(document.getElementById('gar-sale-costo').value)) : ''}</span></div>`
+                    ? `<div class="gar-resumen-row"><span>Equipo sale (prestado):</span><span style="color:#d97706; font-weight:700;">🤝 ${escHtml(salePrestadoPor)}${parsearValor(document.getElementById('gar-sale-costo').value) > 0 ? ' · ' + formatMoney(parsearValor(document.getElementById('gar-sale-costo').value)) : ''}</span></div>`
                     : ''}`;
             garPoblarAutorizadores();
             const select = document.getElementById('gar-auth-asesor');
@@ -6732,7 +6923,7 @@
                 const doc = {
                     tipo: 'cambio_garantia', numero: docName,
                     remision_original: numOriginal,
-                    fecha: new Date().toISOString(),
+                    fecha: fechaLocalISO(),
                     cliente: garRemisionOriginal.cliente,
                     motivo: { tipo: garTipoActual, descripcion: document.getElementById('gar-motivo-descripcion').value.trim() },
                     equipo_que_entra: {
@@ -6757,7 +6948,7 @@
                         tipo: diff > 0 ? 'cobro' : diff < 0 ? 'devolucion' : 'sin_diferencia',
                         metodo_pago: document.getElementById('gar-metodo-pago').value || null
                     },
-                    autorizacion: { autorizado_por: autorizador, fecha: new Date().toISOString(), nota },
+                    autorizacion: { autorizado_por: autorizador, fecha: fechaLocalISO(), nota },
                     firma_cliente: canvas.toDataURL('image/png')
                 };
                 await colaSubirPrincipal(JSON.stringify(doc, null, 2), `${docName}.json`, FOLDER_IDS.garantias);
@@ -6957,7 +7148,7 @@
             }
             lista.innerHTML = Object.entries(grupos).map(([nombre, equipos]) => {
                 const subtotal = equipos.reduce((s, eq) => s + Number(eq.costo || 0), 0);
-                const nombreEncoded = encodeURIComponent(nombre);
+                const nombreEncoded = prestCodNombre(nombre);
                 const DIAS_ALERTA = 15;
                 const filas = equipos.map((eq, idx) => {
                     const imei  = eq.imei || eq.IMEI || '-';
@@ -6978,19 +7169,19 @@
                                    onchange="prestToggleEquipoCheck('${eqId}', ${costo}, '${nombreEncoded}')"
                                    onclick="event.stopPropagation()">
                             <div class="equipo-info">
-                                <div class="equipo-nombre">${alerta ? '⚠️ ' : ''}${desc}</div>
-                                ${imei !== '-' ? `<div class="equipo-imei">IMEI: ${imei}</div>` : ''}
-                                ${rem ? `<div class="equipo-imei">📄 ${rem}</div>` : ''}
+                                <div class="equipo-nombre">${alerta ? '⚠️ ' : ''}${escHtml(desc)}</div>
+                                ${imei !== '-' ? `<div class="equipo-imei">IMEI: ${escHtml(imei)}</div>` : ''}
+                                ${rem ? `<div class="equipo-imei">📄 ${escHtml(rem)}</div>` : ''}
                                 ${dias !== null ? `<div class="equipo-imei">🕐 ${dias} día${dias !== 1 ? 's' : ''}</div>` : ''}
                             </div>
                             <div class="equipo-costo">${formatMoney(costo)}</div>
                         </div>`;
                 }).join('');
                 return `
-                    <div class="prestador-card" id="pcard-${nombreEncoded}" data-prestador="${nombre}" data-subtotal="${subtotal}">
+                    <div class="prestador-card" id="pcard-${nombreEncoded}" data-prestador="${escHtml(nombre)}" data-subtotal="${subtotal}">
                         <div class="prestador-header" style="cursor:pointer;" onclick="prestToggleBody('${nombreEncoded}')">
                             <div style="flex:1;">
-                                <div class="prestador-nombre">👤 ${nombre}</div>
+                                <div class="prestador-nombre">👤 ${escHtml(nombre)}</div>
                                 <div style="font-size:0.75rem; color:var(--gray-500);">
                                     ${equipos.length} equipo${equipos.length !== 1 ? 's' : ''}
                                 </div>
@@ -7099,9 +7290,14 @@
             }
         }
 
+        // Nombre del prestador apto para ids y para onclick='…' (encodeURIComponent deja pasar ' ( ) ! * ~).
+        function prestCodNombre(nombre) {
+            return encodeURIComponent(nombre).replace(/[!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+        }
+
         function prestSeleccionarTodos() {
             Object.keys(prestGrupos).forEach(nombre => {
-                const nombreEncoded = encodeURIComponent(nombre);
+                const nombreEncoded = prestCodNombre(nombre);
                 const body = document.getElementById(`pbody-${nombreEncoded}`);
                 if (body && !body.classList.contains('open')) {
                     body.classList.add('open');
@@ -7114,7 +7310,7 @@
 
         function prestDeseleccionarTodos() {
             Object.keys(prestGrupos).forEach(nombre => {
-                prestDeseleccionarEquiposTodos(encodeURIComponent(nombre));
+                prestDeseleccionarEquiposTodos(prestCodNombre(nombre));
             });
         }
 
@@ -7168,7 +7364,7 @@
                 resumenHTML = Object.entries(porPrestador).map(([nom, eqs]) => {
                     const sub = eqs.reduce((s, eq) => s + Number(eq.costo || 0), 0);
                     return `<div class="gar-resumen-row">
-                        <span>👤 ${nom} (${eqs.length} eq.)</span>
+                        <span>👤 ${escHtml(nom)} (${eqs.length} eq.)</span>
                         <span>${formatMoney(sub)}</span>
                     </div>`;
                 }).join('');
@@ -7177,7 +7373,7 @@
                     const desc  = eq.descripcion || eq.equipo || 'Sin descripción';
                     const imei  = eq.imei || '';
                     return `<div class="gar-resumen-row">
-                        <span>${desc}${imei ? `<br><small style="color:var(--gray-500);">IMEI: ${imei}</small>` : ''}</span>
+                        <span>${escHtml(desc)}${imei ? `<br><small style="color:var(--gray-500);">IMEI: ${escHtml(imei)}</small>` : ''}</span>
                         <span>${formatMoney(eq.costo || 0)}</span>
                     </div>`;
                 }).join('');
@@ -7185,7 +7381,7 @@
             document.getElementById('prest-pago-resumen').innerHTML = `
                 <div class="gar-resumen-row">
                     <span><strong>Prestador(es)</strong></span>
-                    <span><strong>${nombrePrestador}</strong></span>
+                    <span><strong>${escHtml(nombrePrestador)}</strong></span>
                 </div>
                 ${resumenHTML}
                 <div class="gar-resumen-row">
@@ -7288,7 +7484,7 @@
             progresoEl.style.display = 'block';
             progresoTxt.textContent = `⏳ Iniciando actualización de ${fileIdsUnicos.length} archivo(s)...`;
 
-            const fechaPago = new Date().toISOString();
+            const fechaPago = fechaLocalISO();
             const infoPago = {
                 monto, metodo,
                 referencia: ref || null,
@@ -7423,7 +7619,7 @@
                 if (errores.length > 0) {
                     detalleHTML += `<p style="margin-top:0.5rem;"><strong>Errores:</strong></p>
                         <ul style="margin: 0.25rem 0 0 1.25rem; padding:0; font-size:0.8rem;">
-                        ${errores.slice(0, 5).map(e => `<li>${e}</li>`).join('')}
+                        ${errores.slice(0, 5).map(e => `<li>${escHtml(e)}</li>`).join('')}
                         ${errores.length > 5 ? `<li>...y ${errores.length - 5} más</li>` : ''}
                         </ul>`;
                 }
@@ -7447,21 +7643,21 @@
                     <div style="display:flex; justify-content:space-between; align-items:center;
                                 padding:0.35rem 0; border-bottom:1px solid var(--gray-200);
                                 font-size:0.82rem; gap:0.5rem;">
-                        <span style="flex:1; font-weight:600; color:var(--gray-800);">${desc}</span>
-                        <span style="flex:1.2; color:var(--gray-500); font-size:0.75rem;">${imei}</span>
+                        <span style="flex:1; font-weight:600; color:var(--gray-800);">${escHtml(desc)}</span>
+                        <span style="flex:1.2; color:var(--gray-500); font-size:0.75rem;">${escHtml(imei)}</span>
                         <span style="white-space:nowrap; font-weight:700; color:var(--success);">${formatMoney(costo)}</span>
                     </div>`;
             }).join('');
 
             document.getElementById('prest-exito-detalle').innerHTML = `
                 <div style="margin-bottom:0.5rem;">
-                    <strong>Prestador(es):</strong> ${nombrePrestador}
+                    <strong>Prestador(es):</strong> ${escHtml(nombrePrestador)}
                 </div>
                 <div style="margin-bottom:0.5rem;">
                     <strong>Método:</strong> ${metodo.charAt(0).toUpperCase() + metodo.slice(1)}
-                    ${ref ? ` · <strong>Ref:</strong> ${ref}` : ''}
+                    ${ref ? ` · <strong>Ref:</strong> ${escHtml(ref)}` : ''}
                 </div>
-                ${nota ? `<div style="margin-bottom:0.5rem;"><strong>Nota:</strong> ${nota}</div>` : ''}
+                ${nota ? `<div style="margin-bottom:0.5rem;"><strong>Nota:</strong> ${escHtml(nota)}</div>` : ''}
                 <div style="margin:0.5rem 0 0.25rem; font-weight:600; font-size:0.82rem; color:var(--gray-600);">
                     Equipos (${todosEquipos.length}):
                 </div>
@@ -7580,7 +7776,7 @@
                         <div class="card" style="border-left:4px solid ${color}; margin-bottom:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
                                 <div>
-                                    <div style="font-weight:700; font-size:1rem;">${icono} ${data.nombre}</div>
+                                    <div style="font-weight:700; font-size:1rem;">${icono} ${escHtml(data.nombre)}</div>
                                     <div style="font-size:0.75rem; color:var(--gray-500);">
                                         ${data.remisiones.length} remisión(es) · Plazo: ${diasPlazo} días
                                         ${vencidos.length > 0 ? '<span style="color:var(--danger); font-weight:600;"> · ⚠️ ' + vencidos.length + ' vencida(s)</span>' : ''}
@@ -7588,7 +7784,7 @@
                                 </div>
                                 <div style="font-weight:700; font-size:1.1rem; color:var(--warning);">${formatMoney(data.total)}</div>
                             </div>
-                            <button class="btn btn-primary" onclick="ingAbrirEmpresa('${empKey}', '${data.nombre}')" style="padding:0.65rem; font-size:0.85rem;">
+                            <button class="btn btn-primary" onclick="ingAbrirEmpresa(${jsArg(empKey)}, ${jsArg(data.nombre)})" style="padding:0.65rem; font-size:0.85rem;">
                                 📋 Ver remisiones y registrar pago
                             </button>
                         </div>`;
@@ -7642,12 +7838,12 @@
                     return `
                         <div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0.6rem; border-radius:6px; margin-bottom:0.3rem; background:${bg};">
                             <div>
-                                <div style="font-weight:600; font-size:0.85rem;">#${idx+1} ${rem.doc.remision || rem.fileName.replace('.json','')}</div>
+                                <div style="font-weight:600; font-size:0.85rem;">#${idx+1} ${escHtml(rem.doc.remision || rem.fileName.replace('.json',''))}</div>
                                 <div style="font-size:0.72rem; color:var(--gray-500);">
-                                    Venta: ${rem.doc.fecha_remision?.slice(0,10) || '-'} → Pago esperado: ${fechaPago.toLocaleDateString('es-CO')}
+                                    Venta: ${rem.doc.fecha_remision ? formatearFechaCorta(rem.doc.fecha_remision) : '-'} → Pago esperado: ${fechaPago.toLocaleDateString('es-CO')}
                                     ${vencida ? '<span style="color:var(--danger); font-weight:600;"> ⚠️ VENCIDA</span>' : urgente ? '<span style="color:#d97706; font-weight:600;"> ⏰ ' + diasRestantes + 'd</span>' : ''}
                                 </div>
-                                <div style="font-size:0.72rem; color:var(--gray-500);">👤 ${rem.doc.cliente || '-'}</div>
+                                <div style="font-size:0.72rem; color:var(--gray-500);">👤 ${escHtml(rem.doc.cliente || '-')}</div>
                                 ${ingMontoRecibido(rem.doc) > 0 ? `<div style="font-size:0.72rem; color:var(--success); font-weight:600;">💵 Abonado ${formatMoney(ingMontoRecibido(rem.doc))} de ${formatMoney(rem.doc.monto_esperado || 0)}</div>` : ''}
                             </div>
                             <div style="font-weight:700; color:var(--warning); white-space:nowrap; margin-left:0.5rem;">
@@ -7658,7 +7854,7 @@
             document.getElementById('ing-pago-monto').value = '';
             document.getElementById('ing-pago-notas').value = '';
             document.getElementById('ing-simulacion-display').innerHTML = '';
-            document.getElementById('ing-pago-fecha').value = new Date().toISOString().slice(0,10);
+            document.getElementById('ing-pago-fecha').value = fechaLocalDia();
             delete capturedPhotos['ingComprobante'];
             const btn = document.getElementById('btn-ingComprobante');
             if (btn) { btn.classList.remove('captured'); btn.innerHTML = '📸 Foto del Comprobante / SMS'; }
@@ -7680,7 +7876,7 @@
             }
             const filas = resultado.map(r =>
                 '<div style="display:flex; justify-content:space-between; font-size:0.78rem; padding:0.25rem 0; border-bottom:1px solid var(--gray-200);">' +
-                '<span>' + (r.cubierto ? '✅' : '🟡') + ' ' + r.remision + '</span>' +
+                '<span>' + (r.cubierto ? '✅' : '🟡') + ' ' + escHtml(r.remision) + '</span>' +
                 '<span style="color:' + (r.cubierto ? 'var(--success)' : 'var(--warning)') + '; font-weight:600;">' +
                 formatMoney(r.aplicado) + ' / ' + formatMoney(r.esperado) + '</span></div>'
             ).join('');
@@ -7710,7 +7906,7 @@
             if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Aplicando pago... no cierres'; }
             mostrarToast('☁️ Aplicando pago...');
             let restante = monto;
-            const fechaPago = new Date().toISOString();
+            const fechaPago = fechaLocalISO();
             const conSoporte = capturedPhotos['ingComprobante'] ? true : false;
             const cubiertas = [];
             const parciales = [];
@@ -7829,7 +8025,7 @@
 
         async function gasInicializar() {
             const ahora = new Date();
-            document.getElementById('gas-fecha').value = ahora.toISOString().slice(0,10);
+            document.getElementById('gas-fecha').value = fechaLocalDia(ahora);
             gasPoblarSelectAsesor();
             await gasCargarCategorias();
             if (accessToken) gasObtenerConsecutivo();
@@ -7908,7 +8104,7 @@
             if (!cont) return;
             cont.innerHTML = gasCategorias.map((cat, idx) => `
                 <button class="empresa-btn ${gasCategoriaActual === cat ? 'active' : ''}"
-                        onclick="gasSeleccionarCategoriaIdx(this, ${idx})">${cat}</button>
+                        onclick="gasSeleccionarCategoriaIdx(this, ${idx})">${escHtml(cat)}</button>
             `).join('') || '<p style="color:var(--gray-500);font-size:0.85rem;">Sin categorías</p>';
         }
 
@@ -7954,7 +8150,7 @@
                 const docName = `Gasto-${numF}`;
                 const doc = {
                     tipo: 'gasto', numero: gasConsecutivo,
-                    fecha_registro: new Date().toISOString(),
+                    fecha_registro: fechaLocalISO(),
                     categoria: gasCategoriaActual, proveedor, descripcion,
                     monto, fecha_gasto: fecha, metodo_pago: metodo,
                     referencia: referencia || null, notas: notas || null, asesor,
@@ -7988,7 +8184,7 @@
             });
             document.getElementById('gas-numero-display').textContent =
                 `Gas-${String(gasConsecutivo).padStart(4,'0')}`;
-            document.getElementById('gas-fecha').value = new Date().toISOString().slice(0,10);
+            document.getElementById('gas-fecha').value = fechaLocalDia();
             window.scrollTo(0,0);
         }
 
@@ -8031,7 +8227,7 @@
                     <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-bottom:0.75rem;">
                         ${Object.entries(porCat).map(([cat, tot]) => `
                             <span style="background:#fee2e2; border-radius:6px; padding:0.25rem 0.6rem; font-size:0.75rem; color:#991b1b; font-weight:600;">
-                                ${cat}: ${formatMoney(tot)}
+                                ${escHtml(cat)}: ${formatMoney(tot)}
                             </span>`).join('')}
                     </div>`;
                 container.innerHTML = validos.map(({fileId, doc}) => {
@@ -8040,14 +8236,14 @@
                         <div class="gasto-card">
                             <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem;">
                                 <div style="flex:1;">
-                                    <div style="font-weight:700; font-size:0.9rem;">${nombre}</div>
-                                    <div style="font-size:0.78rem; color:var(--gray-600);">🏷️ ${doc.categoria||'-'} · 📅 ${doc.fecha_gasto||'-'}</div>
-                                    <div style="font-size:0.78rem; color:var(--gray-600);">👤 ${doc.proveedor||'-'}</div>
-                                    <div style="font-size:0.75rem; color:var(--gray-500);">${doc.descripcion||''}</div>
+                                    <div style="font-weight:700; font-size:0.9rem;">${escHtml(nombre)}</div>
+                                    <div style="font-size:0.78rem; color:var(--gray-600);">🏷️ ${escHtml(doc.categoria||'-')} · 📅 ${escHtml(doc.fecha_gasto||'-')}</div>
+                                    <div style="font-size:0.78rem; color:var(--gray-600);">👤 ${escHtml(doc.proveedor||'-')}</div>
+                                    <div style="font-size:0.75rem; color:var(--gray-500);">${escHtml(doc.descripcion||'')}</div>
                                 </div>
                                 <div style="text-align:right; flex-shrink:0;">
                                     <div style="font-weight:700; color:var(--danger); font-size:1rem;">${formatMoney(doc.monto||0)}</div>
-                                    <div style="font-size:0.72rem; color:var(--gray-500);">${doc.metodo_pago||''}</div>
+                                    <div style="font-size:0.72rem; color:var(--gray-500);">${escHtml(doc.metodo_pago||'')}</div>
                                     <a href="https://drive.google.com/file/d/${fileId}/view" target="_blank" style="font-size:0.75rem; color:var(--primary);">Ver →</a>
                                 </div>
                             </div>
@@ -8179,7 +8375,7 @@
                 const docName = `BajaInv-${numF}`;
                 const doc = {
                     tipo: 'baja_inventario', numero: invConsecutivo,
-                    fecha_solicitud: new Date().toISOString(),
+                    fecha_solicitud: fechaLocalISO(),
                     estado: 'pendiente',
                     elemento: {
                         tipo_elemento: invTipoActual, descripcion, cantidad,
@@ -8294,32 +8490,32 @@
                 container.innerHTML = validos.map(({ fileId, fileName, doc }) => {
                     const el = doc.elemento || {};
                     const numNombre = fileName.replace('.json','');
-                    const fecha = doc.fecha_solicitud?.slice(0,10) || '-';
+                    const fecha = doc.fecha_solicitud ? formatearFechaCorta(doc.fecha_solicitud) : '-';
                     const est = doc.estado || 'pendiente';
                     return `
                         <div style="background:${bgColor[est]||'white'}; border:2px solid var(--gray-200); border-radius:10px; padding:0.85rem 1rem; margin-bottom:0.75rem;">
                             <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem;">
                                 <div style="flex:1;">
-                                    <div style="font-weight:700; font-size:0.9rem;">${numNombre}</div>
+                                    <div style="font-weight:700; font-size:0.9rem;">${escHtml(numNombre)}</div>
                                     <div style="font-size:0.8rem; color:var(--gray-600);">
-                                        ${el.tipo_elemento === 'dispositivo' ? '📱' : '🔌'} ${el.descripcion||'-'} · Cant: ${el.cantidad||1}
+                                        ${el.tipo_elemento === 'dispositivo' ? '📱' : '🔌'} ${escHtml(el.descripcion||'-')} · Cant: ${escHtml(el.cantidad||1)}
                                     </div>
-                                    ${el.imei_referencia ? `<div style="font-size:0.75rem; color:var(--gray-500);">Ref: ${el.imei_referencia}</div>` : ''}
+                                    ${el.imei_referencia ? `<div style="font-size:0.75rem; color:var(--gray-500);">Ref: ${escHtml(el.imei_referencia)}</div>` : ''}
                                     <div style="font-size:0.75rem; color:var(--gray-600);">
-                                        📋 ${doc.disposicion_final||'-'} · 👤 ${doc.asesor_solicitante||'-'} · 📅 ${fecha}
+                                        📋 ${escHtml(doc.disposicion_final||'-')} · 👤 ${escHtml(doc.asesor_solicitante||'-')} · 📅 ${fecha}
                                     </div>
-                                    <div style="font-size:0.8rem; color:var(--gray-700); margin-top:0.25rem; font-style:italic;">"${doc.motivo||''}"</div>
+                                    <div style="font-size:0.8rem; color:var(--gray-700); margin-top:0.25rem; font-style:italic;">"${escHtml(doc.motivo||'')}"</div>
                                     ${doc.aprobacion ? `
                                         <div style="font-size:0.75rem; color:var(--gray-500); margin-top:0.25rem;">
-                                            ${semaforo[est]} ${doc.aprobacion.asesor} · ${doc.aprobacion.fecha?.slice(0,10)||''}<br>
-                                            <em>"${doc.aprobacion.nota}"</em>
+                                            ${semaforo[est]} ${escHtml(doc.aprobacion.asesor)} · ${doc.aprobacion.fecha ? formatearFechaCorta(doc.aprobacion.fecha) : ''}<br>
+                                            <em>"${escHtml(doc.aprobacion.nota)}"</em>
                                         </div>` : ''}
                                 </div>
                                 <div style="text-align:right; flex-shrink:0;">
-                                    <div style="font-size:0.82rem; font-weight:700;">${semaforo[est]} ${est}</div>
+                                    <div style="font-size:0.82rem; font-weight:700;">${semaforo[est] || ''} ${escHtml(est)}</div>
                                     ${el.valor_unitario ? `<div style="font-size:0.8rem; color:var(--danger);">${formatMoney(el.valor_unitario * (el.cantidad||1))}</div>` : ''}
                                     ${est === 'pendiente' ? `
-                                        <button class="btn btn-primary" onclick="invAbrirDecision('${fileId}','${fileName}')"
+                                        <button class="btn btn-primary" onclick="invAbrirDecision(${jsArg(fileId)}, ${jsArg(fileName)})"
                                                 style="margin-top:0.4rem; padding:0.4rem 0.75rem; font-size:0.8rem; width:auto;">
                                             📋 Decidir
                                         </button>` : ''}
@@ -8349,12 +8545,12 @@
                 const el = doc.elemento || {};
                 document.getElementById('inv-decision-detalle').innerHTML = `
                     <div style="display:grid; gap:0.3rem;">
-                        <div><strong>Elemento:</strong> ${el.tipo_elemento==='dispositivo'?'📱':'🔌'} ${el.descripcion||'-'}</div>
-                        <div><strong>Cantidad:</strong> ${el.cantidad||1} · <strong>Valor:</strong> ${el.valor_unitario ? formatMoney(el.valor_unitario * (el.cantidad||1)) : 'N/A'}</div>
-                        ${el.imei_referencia ? `<div><strong>Ref/IMEI:</strong> ${el.imei_referencia}</div>` : ''}
-                        <div><strong>Motivo:</strong> ${doc.motivo||'-'}</div>
-                        <div><strong>Disposición:</strong> ${doc.disposicion_final||'-'}</div>
-                        <div><strong>Solicitado por:</strong> ${doc.asesor_solicitante||'-'} · ${doc.fecha_solicitud?.slice(0,10)||'-'}</div>
+                        <div><strong>Elemento:</strong> ${el.tipo_elemento==='dispositivo'?'📱':'🔌'} ${escHtml(el.descripcion||'-')}</div>
+                        <div><strong>Cantidad:</strong> ${escHtml(el.cantidad||1)} · <strong>Valor:</strong> ${el.valor_unitario ? formatMoney(el.valor_unitario * (el.cantidad||1)) : 'N/A'}</div>
+                        ${el.imei_referencia ? `<div><strong>Ref/IMEI:</strong> ${escHtml(el.imei_referencia)}</div>` : ''}
+                        <div><strong>Motivo:</strong> ${escHtml(doc.motivo||'-')}</div>
+                        <div><strong>Disposición:</strong> ${escHtml(doc.disposicion_final||'-')}</div>
+                        <div><strong>Solicitado por:</strong> ${escHtml(doc.asesor_solicitante||'-')} · ${doc.fecha_solicitud ? formatearFechaCorta(doc.fecha_solicitud) : '-'}</div>
                     </div>`;
             })
             .catch(() => {
@@ -8363,29 +8559,57 @@
             });
         }
 
+        let invDecidiendo = false;   // evita aprobar/rechazar dos veces (doble toque)
+
         async function invProcesarDecision(decision) {
-            if (!invSolicitudActual) return;
+            if (!invSolicitudActual || invDecidiendo) return;
             const nota = document.getElementById('inv-decision-nota').value.trim();
-            if (!nota) { mostrarToast('⚠️ La nota es obligatoria'); return; }
+            if (!nota) { valMarcarCampo('inv-decision-nota', 'La nota es obligatoria'); return; }
+            const solicitud = invSolicitudActual;
+            invDecidiendo = true;
+            const botones = document.querySelectorAll('#inv-decision-modal button[onclick^="invProcesarDecision"]');
+            botones.forEach(b => b.disabled = true);
             mostrarToast('☁️ Procesando...');
             try {
+                // Leer fresco: verificar que sea una solicitud de baja y que siga pendiente (otro admin pudo decidirla).
                 const getResp = await fetch(
-                    `https://www.googleapis.com/drive/v3/files/${invSolicitudActual.fileId}?alt=media`,
+                    `https://www.googleapis.com/drive/v3/files/${solicitud.fileId}?alt=media`,
                     { headers: { 'Authorization': 'Bearer ' + accessToken } }
                 );
+                if (!getResp.ok) {
+                    if (getResp.status === 401) sesionMostrarAviso(true);
+                    mostrarToast(`❌ No se pudo leer la solicitud (Drive respondió ${getResp.status}). No se cambió nada.`, 6000);
+                    return;
+                }
                 const doc = await getResp.json();
+                if (!doc || doc.error || doc.tipo !== 'baja_inventario') {
+                    mostrarToast('❌ El archivo no es una solicitud de baja válida. No se cambió nada.', 6000);
+                    return;
+                }
+                if (doc.estado !== 'pendiente') {
+                    document.getElementById('inv-decision-modal').classList.remove('active');
+                    invSolicitudActual = null;
+                    mostrarToast(`⚠️ Esta solicitud ya fue ${doc.estado}${doc.aprobacion?.asesor ? ' por ' + doc.aprobacion.asesor : ''}. No se cambió.`, 6000);
+                    setTimeout(() => invCargarSolicitudes('pendiente'), 600);
+                    return;
+                }
                 doc.estado = decision;
                 doc.aprobacion = {
                     asesor: invAsesorAdmin, decision, nota,
-                    fecha: new Date().toISOString()
+                    fecha: fechaLocalISO()
                 };
                 const form = new FormData();
-                form.append('metadata', new Blob([JSON.stringify({ name: invSolicitudActual.fileName })], { type: 'application/json' }));
+                form.append('metadata', new Blob([JSON.stringify({ name: solicitud.fileName })], { type: 'application/json' }));
                 form.append('file', new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }));
-                await fetch(
-                    `https://www.googleapis.com/upload/drive/v3/files/${invSolicitudActual.fileId}?uploadType=multipart`,
+                const patchResp = await fetch(
+                    `https://www.googleapis.com/upload/drive/v3/files/${solicitud.fileId}?uploadType=multipart`,
                     { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + accessToken }, body: form }
                 );
+                if (!patchResp.ok) {
+                    if (patchResp.status === 401) sesionMostrarAviso(true);
+                    mostrarToast(`❌ No se guardó la decisión (Drive respondió ${patchResp.status}). Intenta de nuevo.`, 6000);
+                    return;
+                }
                 document.getElementById('inv-decision-modal').classList.remove('active');
                 invSolicitudActual = null;
                 const emoji = decision === 'aprobada' ? '✅' : '❌';
@@ -8393,7 +8617,10 @@
                 setTimeout(() => invCargarSolicitudes('pendiente'), 600);
             } catch(e) {
                 console.error('Error procesando decisión:', e);
-                mostrarToast('❌ Error al procesar.');
+                mostrarToast('❌ Error al procesar (revisa la conexión). Vuelve a abrir la solicitud para ver si quedó.', 6000);
+            } finally {
+                invDecidiendo = false;
+                botones.forEach(b => b.disabled = false);
             }
         }
 
@@ -8472,7 +8699,7 @@
         function eqFechaCorta(iso) {
             if (!iso) return '-';
             const [y, m, d] = iso.split('-');
-            return `${d}/${m}/${y}`;
+            return escHtml(`${d}/${m}/${y}`);
         }
 
         function eqDias(fecha) {
@@ -9988,11 +10215,11 @@
 
             const entra = doc.equipo_que_entra || {};
             document.getElementById('gar-success-entra').innerHTML =
-                `${entra.descripcion || '-'}${entra.imei ? `<br><span style="font-size:0.8rem; color:var(--gray-500);">IMEI: ${entra.imei}</span>` : ''}`;
+                `${escHtml(entra.descripcion || '-')}${entra.imei ? `<br><span style="font-size:0.8rem; color:var(--gray-500);">IMEI: ${escHtml(entra.imei)}</span>` : ''}`;
 
             const sale = doc.equipo_que_sale || {};
             document.getElementById('gar-success-sale').innerHTML =
-                `${sale.descripcion || '-'}${sale.imei ? `<br><span style="font-size:0.8rem; color:var(--gray-500);">IMEI: ${sale.imei}</span>` : ''}`;
+                `${escHtml(sale.descripcion || '-')}${sale.imei ? `<br><span style="font-size:0.8rem; color:var(--gray-500);">IMEI: ${escHtml(sale.imei)}</span>` : ''}`;
 
             // Pago adicional (diferencia de precios)
             const adicionalBox = document.getElementById('gar-success-adicional-box');
