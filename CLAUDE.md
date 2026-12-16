@@ -82,7 +82,18 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   (ID `imax-cali`), ya no al heredado de Skadii. La app está en modo "Prueba": solo entran los
   correos agregados en Google Auth Platform → Público → Usuarios de prueba (máx. 100). Origen
   autorizado: `https://davidpar146.github.io`.
-- **Carpetas de Drive**: definidas en el objeto `FOLDER_IDS`. Cada tipo de documento tiene su carpeta.
+- **Configuración del negocio (`CONFIG_NEGOCIO`)**: objeto al inicio del script con TODO valor fijo del negocio:
+  nombre (`nombre`, `nombreCorto`), logo y teléfono del comprobante (vacíos hasta que David los defina), hojas
+  (`hojaRegistro`, `hojaInventario`), carpetas (`carpetas`), archivos (`archivos`), menú de pagos (`mediosPago`,
+  lo arma `negocioLlenarMediosPago`), `pagosSoloFoto`, `financieras` (por medio: `empresa`, `plazoDias`, `recargo`,
+  `recargoElegible`, `descontable`, `generaCobro`), `plazoCobroPorDefecto`, `prestadoresIniciales` y `accesorios`.
+  Las constantes de siempre (`FOLDER_IDS`, `CONFIG_FILES`, `PAGOS_SOLO_FOTO`, `RECARGOS_FIJOS`, `RECARGOS_ELEGIBLES`,
+  `RECARGO_DESCONTABLE`, `ING_DIAS_PLAZO`, `EMPRESAS_FINANCIERAS`, `EMPRESAS_NOMBRES`, `ACC_*`, `EQ_ARCHIVO`,
+  `PRESTADORES_INICIALES`) se derivan de ahí (`negocioPorMedio`). Los textos "IMAX" de la pantalla salen de
+  `.negocio-nombre` / `.negocio-corto` (`negocioAplicarTextos`) o de `CONFIG_NEGOCIO.nombreCorto`. Un %, plazo o
+  nombre nuevo se agrega SOLO en `CONFIG_NEGOCIO`. `financieras[medio].empresa` no se cambia: agrupa los cobros
+  ya guardados (ADDI se guarda como 'Addi'). Los valores guardados en archivos (`origen: 'imax'`) no se tocan.
+- **Carpetas de Drive**: definidas en `CONFIG_NEGOCIO.carpetas` (alias `FOLDER_IDS`). Cada tipo de documento tiene su carpeta.
   No cambiar estos IDs sin confirmar con el usuario; apuntan a carpetas reales en producción.
 - **Asesores y permisos**: salen SOLO del archivo de claves (`CONFIG_FILES.clavesAsesores`,
   `CLAVES-ASESORES-V2` en la carpeta principal). No escribir nombres de asesores en el código

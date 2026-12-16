@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Sistema IMAX CALI</title>
+    <title>Sistema</title>
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script src="https://unpkg.com/tesseract.js@5/dist/tesseract.min.js"></script>
     <script src="https://apis.google.com/js/api.js"></script>
@@ -855,7 +855,7 @@
     <!-- Pantalla de Login -->
     <div id="login-screen" class="login-screen">
         <div class="login-box">
-            <h1>🔐 Sistema de Remisiones IMAX CALI</h1>
+            <h1>🔐 Sistema de Remisiones <span class="negocio-nombre"></span></h1>
             <p>Inicia sesión con Google Drive para comenzar</p>
             <div id="google-signin-button">
                 <div style="padding: 1rem; color: var(--gray-600); text-align: center;">
@@ -869,7 +869,7 @@
     </div>
 
     <div class="header">
-        <h1>📱 Sistema de Remisiones IMAX CALI</h1>
+        <h1>📱 Sistema de Remisiones <span class="negocio-nombre"></span></h1>
         <div class="subtitle">Gestión móvil con Google Drive + Sheets · v25</div>
         <div id="drive-status" class="drive-status">
             <span id="status-icon">⚪</span>
@@ -1065,15 +1065,9 @@
                 <label>Método de Pago *</label>
                 <select id="payment-method">
                     <option value="">Seleccione...</option>
-                    <option value="efectivo">Efectivo</option>
-                    <option value="bancolombia">Bancolombia</option>
-                    <option value="datafono">Datáfono</option>
-                    <option value="bancobogota">Banco de Bogotá</option>
-                    <option value="addi">ADDI</option>
-                    <!-- Ya no se ofrecen: Transferencia, Tarjeta, Crédito Banco de Bogotá, Coordinadora, Gora y E-Credit
+                    <!-- Los medios salen de CONFIG_NEGOCIO.mediosPago (negocioLlenarMediosPago).
+                         Ya no se ofrecen: Transferencia, Tarjeta, Crédito Banco de Bogotá, Coordinadora, Gora y E-Credit
                          (su lógica queda para leer pagos antiguos) -->
-                    <option value="retoma">Retoma (Parte de Pago)</option>
-                    <option value="otro">Otro</option>
                 </select>
             </div>
             <!-- En Retoma se oculta: el monto sale del valor del equipo recibido (retoma-valor × cantidad) -->
@@ -1364,7 +1358,7 @@
             <div class="card">
                 <div class="card-title">🏷️ ¿De quién es el equipo?</div>
                 <div class="toggle-group">
-                    <button type="button" class="toggle-btn" id="mant-origen-imax" onclick="mantSetOrigen('imax')">🏢 IMAX</button>
+                    <button type="button" class="toggle-btn" id="mant-origen-imax" onclick="mantSetOrigen('imax')">🏢 <span class="negocio-corto"></span></button>
                     <button type="button" class="toggle-btn" id="mant-origen-cliente" onclick="mantSetOrigen('cliente')">👤 Cliente</button>
                 </div>
                 <p id="mant-origen-ayuda" style="font-size:0.8rem; color:var(--gray-600); margin-top:0.5rem;">Elige una opción para continuar.</p>
@@ -2537,6 +2531,127 @@
         // 4. prestConfirmarPago reforzado contra fallas silenciosas
         // ============================================================
 
+        // ============= CONFIGURACIÓN DEL NEGOCIO (CONFIG_NEGOCIO) =============
+        // Todo valor fijo del negocio vive SOLO aquí: nombre, logo, teléfono, hojas de Google,
+        // carpetas de Drive, medios de pago, financieras (recargo, plazo, cobro) y catálogo de
+        // accesorios. El resto del código lo lee de este objeto: FOLDER_IDS, CONFIG_FILES,
+        // PAGOS_SOLO_FOTO, RECARGOS_*, ING_DIAS_PLAZO, EMPRESAS_*, ACCESORIOS_CATALOGO, EQ_ARCHIVO…
+        // OJO: los IDs de carpetas son las carpetas reales de producción; no cambiarlos sin
+        // confirmar con David. Los valores guardados en archivos (p. ej. origen: 'imax') no van aquí.
+        const CONFIG_NEGOCIO = {
+            nombre: 'IMAX CALI',            // nombre comercial (título, encabezados, comprobante)
+            nombreCorto: 'IMAX',            // botones y avisos cortos (🏢 IMAX en Mantenimientos)
+            logo: '',                       // logo del comprobante (pendiente: lo define David)
+            telefono: '',                   // teléfono del comprobante (pendiente: lo define David)
+            hojaRegistro: 'Remisiones IMAX CALI - Registro Automático',   // hoja de ventas (Sheets)
+            hojaInventario: 'INVENTARIO-EQUIPOS-IMAX',                    // hoja del módulo Equipos
+            carpetas: {
+                principal:    '11WPrmSBtPZlh6-P9nvtad8mKWhcXt77Q',
+                facturas:     '1Z_Bnn3xp-Ux_CvM1SXCNocGhythUyqnL',
+                remisiones:   '1_YC54yF7recTo6MO-dFSNLd0gcUBiPMg',
+                cedulas:      '1-W4YE55PSNBwql_23ChU6U-cJi0CGiLa',
+                contratos:    '1ryT2HUSth-_vjxZDGsP7w13r9sbl6XyU',
+                soportes:     '1ZO7ujdFqmCElQ_7Ls0x9SpRegwvUcOOs',
+                mantenimientos:       '1BN46RuoyqTtq9fRSckvQgU7h5Lezkxe9',
+                fotosMantenimientos:  '1DEfR8QN3jpA7kxJ8zv3887zu5FI00Cww',
+                garantias:            '16tPAnSsjpKPOO4uFq3wBFYFezDhnndHz',
+                fotosGarantias:       '1ptfjzfWylAJ1dP-jCAplSfT3-Fb2l1c_',
+                prestamosPagos:       '1_vCPdaSD18DNEin0498ZMP1LQbALBcvj',
+                recibosCaja:          '1f-s6f7Y2qBEdW9L2Y4r7jbmCDiWwjxVO',
+                soportesTransferencia:'1ZO7ujdFqmCElQ_7Ls0x9SpRegwvUcOOs',
+                ingresos:             '1Lgovhjb6RKNTsSk3crVCCUAPeHFmnN0d',
+                gastos:               '1ylPrCf-M6h4aBTQ3oujyu2pcyyyL5ba5'
+            },
+            archivos: {
+                clavesAsesores:     '1ptxTdQAySjH9R1nCOY3kERx_AOqiESk0',  // respaldo; se busca por nombre (clavesBuscarArchivoId)
+                prestadosPendientes:''
+            },
+            // Menú "Método de Pago" de Remisiones, en este orden (negocioLlenarMediosPago).
+            // Transferencia, Tarjeta, Crédito BdB, Coordinadora, Gora y E-Credit ya no se ofrecen,
+            // pero su lógica sigue para leer pagos antiguos.
+            mediosPago: [
+                { valor: 'efectivo',    nombre: 'Efectivo' },
+                { valor: 'bancolombia', nombre: 'Bancolombia' },
+                { valor: 'datafono',    nombre: 'Datáfono' },
+                { valor: 'bancobogota', nombre: 'Banco de Bogotá' },
+                { valor: 'addi',        nombre: 'ADDI' },
+                { valor: 'retoma',      nombre: 'Retoma (Parte de Pago)' },
+                { valor: 'otro',        nombre: 'Otro' }
+            ],
+            // Medios que solo piden la foto del comprobante (sin referencia ni número de aprobación).
+            pagosSoloFoto: ['bancolombia', 'datafono', 'bancobogota', 'addi'],
+            // Financieras y medios con recargo:
+            //   empresa         = nombre que va en el Cobro- (NO cambiar: agrupa los cobros ya guardados)
+            //   plazoDias       = días para cobrar a la empresa (Ingresos Pendientes)
+            //   recargo         = % fijo · recargoElegible = % que elige el asesor
+            //   descontable     = permite "➖ Descontado del cupo (cupo completo)"
+            //   generaCobro     = crea el cobro pendiente en Ingresos (por el valor sin recargo)
+            financieras: {
+                bancolombia:  { empresa: 'Bancolombia',     plazoDias: 7, generaCobro: true },
+                datafono:     { empresa: 'Datáfono',        plazoDias: 7, recargoElegible: [5, 6], generaCobro: true },
+                bancobogota:  { empresa: 'Banco de Bogotá', plazoDias: 7, recargo: 6, generaCobro: true },
+                addi:         { empresa: 'Addi',            plazoDias: 7, recargo: 17, descontable: true, generaCobro: true },
+                // Ya no están en el menú; quedan para leer pagos y cobros antiguos:
+                gora:         { empresa: 'Gora',         plazoDias: 30, recargo: 12, generaCobro: true },
+                coordinadora: { empresa: 'Coordinadora', plazoDias: 15, generaCobro: true },
+                ecredit:      { empresa: 'Ecredit',      plazoDias: 30, recargo: 10, generaCobro: true },
+                tarjeta:      { recargo: 5 },
+                credito:      { recargoElegible: [5, 6] }
+            },
+            plazoCobroPorDefecto: 30,       // días, para un cobro de una empresa que no esté arriba
+            // Solo siembran PRESTADORES-LISTA.json si no existe o está vacío (los demás: "+ OTRO").
+            prestadoresIniciales: ['JHONATAN', 'SIRLEY'],
+            // Catálogo de accesorios de Remisiones (los precios se digitan en cada venta).
+            accesorios: {
+                categorias: ['Todos', 'Estuches', 'Audio', 'Cargadores y cables', 'Vidrios'],
+                catalogo: [
+                    { codigo: 'AC01', nombre: 'Estuche Silicona', categoria: 'Estuches' },
+                    { codigo: 'AC02', nombre: 'Estuche Space', categoria: 'Estuches' },
+                    { codigo: 'AC03', nombre: 'Cabeza Original', categoria: 'Cargadores y cables' },
+                    { codigo: 'AC04', nombre: 'Cargador certificado lightning', categoria: 'Cargadores y cables' },
+                    { codigo: 'AC05', nombre: 'Cargador certificado tipo C', categoria: 'Cargadores y cables' },
+                    { codigo: 'AC06', nombre: 'Cable original tipo C atomic', categoria: 'Cargadores y cables' },
+                    { codigo: 'AC07', nombre: 'AirPods Pro 2 1.1', categoria: 'Audio' },
+                    { codigo: 'AC08', nombre: 'AirPods 3 1.1', categoria: 'Audio' },
+                    { codigo: 'AC09', nombre: 'AirPods Pro 3 1.1', categoria: 'Audio' },
+                    { codigo: 'AC10', nombre: 'Parlante', categoria: 'Audio' },
+                    { codigo: 'V1', nombre: 'Vidrio', categoria: 'Vidrios' },
+                    { codigo: 'V2', nombre: 'M-glass', categoria: 'Vidrios' }
+                ]
+            }
+        };
+
+        // Un campo de CONFIG_NEGOCIO.financieras por medio: { medio: valor } (solo los que lo tienen).
+        function negocioPorMedio(campo) {
+            const r = {};
+            Object.entries(CONFIG_NEGOCIO.financieras).forEach(([medio, f]) => {
+                if (f[campo] !== undefined && f[campo] !== null && f[campo] !== false) r[medio] = f[campo];
+            });
+            return r;
+        }
+
+        // Pone el nombre del negocio en el título y en los textos marcados (.negocio-nombre / .negocio-corto).
+        function negocioAplicarTextos() {
+            document.title = `Sistema ${CONFIG_NEGOCIO.nombre}`;
+            document.querySelectorAll('.negocio-nombre').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombre; });
+            document.querySelectorAll('.negocio-corto').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombreCorto; });
+        }
+
+        // Arma el menú "Método de Pago" de Remisiones con CONFIG_NEGOCIO.mediosPago.
+        function negocioLlenarMediosPago() {
+            const sel = document.getElementById('payment-method');
+            if (!sel) return;
+            CONFIG_NEGOCIO.mediosPago.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.valor;
+                opt.textContent = m.nombre;
+                sel.appendChild(opt);
+            });
+        }
+
+        negocioAplicarTextos();
+        negocioLlenarMediosPago();
+
         const GOOGLE_CLIENT_ID = '1062513969238-55bbk6rf4h4opt4d6ev1dj05qi597c58.apps.googleusercontent.com';
         const SCOPES = 'https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets';
         const DISCOVERY_DOCS = [
@@ -2544,28 +2659,9 @@
             'https://sheets.googleapis.com/$discovery/rest?version=v4'
         ];
 
-        const FOLDER_IDS = {
-            principal:    '11WPrmSBtPZlh6-P9nvtad8mKWhcXt77Q',
-            facturas:     '1Z_Bnn3xp-Ux_CvM1SXCNocGhythUyqnL',
-            remisiones:   '1_YC54yF7recTo6MO-dFSNLd0gcUBiPMg',
-            cedulas:      '1-W4YE55PSNBwql_23ChU6U-cJi0CGiLa',
-            contratos:    '1ryT2HUSth-_vjxZDGsP7w13r9sbl6XyU',
-            soportes:     '1ZO7ujdFqmCElQ_7Ls0x9SpRegwvUcOOs',
-            mantenimientos:       '1BN46RuoyqTtq9fRSckvQgU7h5Lezkxe9',
-            fotosMantenimientos:  '1DEfR8QN3jpA7kxJ8zv3887zu5FI00Cww',
-            garantias:            '16tPAnSsjpKPOO4uFq3wBFYFezDhnndHz',
-            fotosGarantias:       '1ptfjzfWylAJ1dP-jCAplSfT3-Fb2l1c_',
-            prestamosPagos:       '1_vCPdaSD18DNEin0498ZMP1LQbALBcvj',
-            recibosCaja:          '1f-s6f7Y2qBEdW9L2Y4r7jbmCDiWwjxVO',
-            soportesTransferencia:'1ZO7ujdFqmCElQ_7Ls0x9SpRegwvUcOOs',
-            ingresos:             '1Lgovhjb6RKNTsSk3crVCCUAPeHFmnN0d',
-            gastos:               '1ylPrCf-M6h4aBTQ3oujyu2pcyyyL5ba5'
-        };
+        const FOLDER_IDS = CONFIG_NEGOCIO.carpetas;   // IDs reales: viven en CONFIG_NEGOCIO
 
-        const CONFIG_FILES = {
-            clavesAsesores:     '1ptxTdQAySjH9R1nCOY3kERx_AOqiESk0',  // respaldo; se busca por nombre (clavesBuscarArchivoId)
-            prestadosPendientes:''
-        };
+        const CONFIG_FILES = CONFIG_NEGOCIO.archivos;
 
         let SPREADSHEET_ID = localStorage.getItem('imax_spreadsheet_id') || null;
 
@@ -2777,7 +2873,7 @@
             }
             try {
                 const response = await gapi.client.sheets.spreadsheets.create({
-                    properties: { title: 'Remisiones IMAX CALI - Registro Automático' },
+                    properties: { title: CONFIG_NEGOCIO.hojaRegistro },
                     sheets: [{ properties: { title: 'Remisiones', gridProperties: { frozenRowCount: 1 } } }]
                 });
                 SPREADSHEET_ID = response.result.spreadsheetId;
@@ -2931,7 +3027,7 @@
 
         // Lista inicial de IMAX CALI (pedida por el usuario). Solo se usa si en Drive no existe
         // PRESTADORES-LISTA.json o está vacía; los demás se agregan con "+ OTRO".
-        const PRESTADORES_INICIALES = ['JHONATAN', 'SIRLEY'];
+        const PRESTADORES_INICIALES = CONFIG_NEGOCIO.prestadoresIniciales;
 
         const PRESTADORES_ARCHIVO = 'PRESTADORES-LISTA.json';
         let prestadoresLista = [];          // [{nombre, frecuencia}]
@@ -3329,21 +3425,8 @@
         // Los accesorios se agregan al mismo array `currentItems` con tipo 'accesorio',
         // así entran solos en el total, el cuadre de pagos y el guardado de la remisión.
         // El código es el identificador oficial (evita nombres duplicados).
-        const ACC_CATEGORIAS = ['Todos', 'Estuches', 'Audio', 'Cargadores y cables', 'Vidrios'];
-        const ACCESORIOS_CATALOGO = [
-            { codigo: 'AC01', nombre: 'Estuche Silicona', categoria: 'Estuches' },
-            { codigo: 'AC02', nombre: 'Estuche Space', categoria: 'Estuches' },
-            { codigo: 'AC03', nombre: 'Cabeza Original', categoria: 'Cargadores y cables' },
-            { codigo: 'AC04', nombre: 'Cargador certificado lightning', categoria: 'Cargadores y cables' },
-            { codigo: 'AC05', nombre: 'Cargador certificado tipo C', categoria: 'Cargadores y cables' },
-            { codigo: 'AC06', nombre: 'Cable original tipo C atomic', categoria: 'Cargadores y cables' },
-            { codigo: 'AC07', nombre: 'AirPods Pro 2 1.1', categoria: 'Audio' },
-            { codigo: 'AC08', nombre: 'AirPods 3 1.1', categoria: 'Audio' },
-            { codigo: 'AC09', nombre: 'AirPods Pro 3 1.1', categoria: 'Audio' },
-            { codigo: 'AC10', nombre: 'Parlante', categoria: 'Audio' },
-            { codigo: 'V1', nombre: 'Vidrio', categoria: 'Vidrios' },
-            { codigo: 'V2', nombre: 'M-glass', categoria: 'Vidrios' }
-        ];
+        const ACC_CATEGORIAS = CONFIG_NEGOCIO.accesorios.categorias;
+        const ACCESORIOS_CATALOGO = CONFIG_NEGOCIO.accesorios.catalogo;
         let accFiltroCategoria = null;   // null = contraído (solo populares); 'Todos'/categoría = ver todos
         let accSeleccionado = null;   // { codigo, nombre, categoria }
         let accModo = 'precio';       // 'precio' | 'obsequio'
@@ -3846,16 +3929,21 @@
         // cuadre de la venta: se guarda aparte en cada pago (recargoPct/Monto/Forma).
         // Menú de ventas IMAX CALI: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
         // Medios que solo piden la foto del comprobante (sin referencia ni número de aprobación):
-        const PAGOS_SOLO_FOTO = ['bancolombia', 'datafono', 'bancobogota', 'addi'];
-        // Recargo fijo: ADDI 17%, Banco de Bogotá 6%. (tarjeta/gora/ecredit quedan solo para pagos antiguos.)
-        const RECARGOS_FIJOS = { tarjeta: 5, gora: 12, addi: 17, bancobogota: 6, ecredit: 10 };
-        // Recargo de 5% o 6% que elige el asesor: Datáfono (y 'credito' para pagos antiguos).
-        const RECARGOS_ELEGIBLES = ['datafono', 'credito'];
+        const PAGOS_SOLO_FOTO = CONFIG_NEGOCIO.pagosSoloFoto;
+        // Recargo fijo por medio (CONFIG_NEGOCIO.financieras[medio].recargo).
+        const RECARGOS_FIJOS = negocioPorMedio('recargo');
+        // Recargo que elige el asesor entre varias opciones (CONFIG_NEGOCIO.financieras[medio].recargoElegible).
+        const RECARGOS_ELEGIBLES = Object.keys(negocioPorMedio('recargoElegible'));
         // Sin recargo: efectivo, bancolombia, retoma, otro.
-        // ADDI con cupo completo: el monto digitado es el cupo; el 17% se RESTA y lo que queda
+        // ADDI con cupo completo: el monto digitado es el cupo; el recargo se RESTA y lo que queda
         // es el abono real a la venta (forma de recargo 'descontado').
-        const RECARGO_DESCONTABLE = ['addi'];
-        let recCreditoPct = null;   // 5 o 6 cuando el medio tiene recargo elegible
+        const RECARGO_DESCONTABLE = Object.keys(negocioPorMedio('descontable'));
+        // Opciones de % que elige el asesor para un medio (p. ej. Datáfono: [5, 6]) y su texto "5% o 6%".
+        function recOpcionesPct(method) {
+            return (CONFIG_NEGOCIO.financieras[method] && CONFIG_NEGOCIO.financieras[method].recargoElegible) || [];
+        }
+        function recOpcionesTexto(method) { return recOpcionesPct(method).map(p => p + '%').join(' o '); }
+        let recCreditoPct = null;   // % elegido cuando el medio tiene recargo elegible
         let recFormaActual = null;  // 'sumado' | 'efectivo' | 'transferencia'
 
         function recTieneRecargo(method) {
@@ -3906,8 +3994,7 @@
             if (RECARGOS_ELEGIBLES.includes(method)) {
                 html += `<div class="rec-sub">Elige el porcentaje del recargo:</div>
                     <div class="rec-btns">
-                        <div class="rec-btn ${recCreditoPct === 5 ? 'on' : ''}" onclick="recSetCreditoPct(5)">5%</div>
-                        <div class="rec-btn ${recCreditoPct === 6 ? 'on' : ''}" onclick="recSetCreditoPct(6)">6%</div>
+                        ${recOpcionesPct(method).map(p => `<div class="rec-btn ${recCreditoPct === p ? 'on' : ''}" onclick="recSetCreditoPct(${p})">${p}%</div>`).join('')}
                     </div>`;
             }
             if (pct) {
@@ -3931,7 +4018,7 @@
                         ${RECARGO_DESCONTABLE.includes(method) ? `<div class="rec-btn ${descontado ? 'on' : ''}" onclick="recSetForma('descontado')">➖ Descontado del cupo (cupo completo)</div>` : ''}
                     </div>`;
             } else if (RECARGOS_ELEGIBLES.includes(method)) {
-                html += `<div class="rec-sub" style="color:var(--gray-500); font-weight:400;">Selecciona 5% o 6% para calcular el recargo.</div>`;
+                html += `<div class="rec-sub" style="color:var(--gray-500); font-weight:400;">Selecciona ${recOpcionesTexto(method)} para calcular el recargo.</div>`;
             }
             box.innerHTML = html;
         }
@@ -3989,7 +4076,7 @@
             // amount sigue siendo la base; el recargo se guarda aparte para contabilidad.
             if (recTieneRecargo(method)) {
                 const pctR = recPctDe(method);
-                if (!pctR) { mostrarToast('⚠️ Elige el porcentaje del recargo (5% o 6%)'); return; }
+                if (!pctR) { mostrarToast(`⚠️ Elige el porcentaje del recargo (${recOpcionesTexto(method)})`); return; }
                 if (!recFormaActual) { mostrarToast('⚠️ Indica cómo se paga el recargo'); return; }
                 payment.recargoPct = pctR;
                 payment.recargoMonto = Math.round(amount * pctR / 100);
@@ -5016,7 +5103,7 @@
             const imei = document.getElementById('mant-equipo-imei').value.trim();
             const falla = document.getElementById('mant-falla').value.trim();
             const asesor = mantAsesorActual || '';
-            if (!mantOrigen) { mostrarToast('⚠️ Elige si el equipo es de IMAX o de un Cliente'); return; }
+            if (!mantOrigen) { mostrarToast(`⚠️ Elige si el equipo es de ${CONFIG_NEGOCIO.nombreCorto} o de un Cliente`); return; }
             const esCliente = mantOrigen === 'cliente';
             if ((esCliente && (!nombre || !telefono)) || !descripcion || !imei || !falla || !asesor) {
                 mostrarToast('⚠️ Complete los campos obligatorios (*)'); return;
@@ -5037,7 +5124,7 @@
                     origen: mantOrigen,   // 'imax' (equipo propio) | 'cliente'
                     cliente: esCliente
                         ? { nombre, telefono, identificacion: document.getElementById('mant-cliente-id').value.trim() }
-                        : { nombre: 'IMAX CALI', telefono: '', identificacion: '' },
+                        : { nombre: CONFIG_NEGOCIO.nombre, telefono: '', identificacion: '' },
                     equipo: { descripcion, imei },
                     falla_reportada: falla,
                     inspeccion_visual: mantDanos,
@@ -5250,7 +5337,7 @@
                 <div style="background:var(--gray-50); border-radius:8px; padding:0.6rem 0.7rem; margin-bottom:0.45rem;">
                     <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;">
                         <div style="min-width:0;">
-                            <div style="font-weight:700; font-size:0.88rem;">${nombre}${doc.origen === 'imax' ? ' <span style="font-size:0.68rem; background:#dbeafe; color:#1e40af; border-radius:10px; padding:0.05rem 0.4rem;">🏢 IMAX</span>' : ''}</div>
+                            <div style="font-weight:700; font-size:0.88rem;">${nombre}${doc.origen === 'imax' ? ' <span style="font-size:0.68rem; background:#dbeafe; color:#1e40af; border-radius:10px; padding:0.05rem 0.4rem;">🏢 ' + CONFIG_NEGOCIO.nombreCorto + '</span>' : ''}</div>
                             <div style="font-size:0.75rem; color:var(--gray-600);">${mantEsc(doc.cliente?.nombre || '-')} · ${mantEsc(doc.equipo?.descripcion || '-')}</div>
                             <div style="font-size:0.72rem; color:var(--gray-500);">${fecha}</div>
                         </div>
@@ -5310,7 +5397,7 @@
                 (d.inspeccion_visual?.[cara] || []).map(x => `${cara === 'frente' ? 'Frente' : 'Posterior'}: ${mantEsc(x.descripcion || x.tipo)}`));
             const ingreso =
                 fila('Fecha de ingreso', fechaHora(d.fecha_ingreso)) +
-                fila('Origen', esImax ? '🏢 IMAX (equipo propio)' : '👤 Cliente') +
+                fila('Origen', esImax ? `🏢 ${CONFIG_NEGOCIO.nombreCorto} (equipo propio)` : '👤 Cliente') +
                 (esImax ? '' : fila('Cliente', mantEsc(d.cliente?.nombre)) + fila('Teléfono', mantEsc(d.cliente?.telefono)) +
                     fila('Identificación', mantEsc(d.cliente?.identificacion))) +
                 fila('Equipo', mantEsc(d.equipo?.descripcion)) + fila('IMEI / Serie', mantEsc(d.equipo?.imei)) +
@@ -6764,8 +6851,8 @@
 
         let ingEmpresaActiva = null;
         let ingRemisionesPendientes = [];
-        // Plazo de cobro: 7 días para todos los medios que generan cobro pendiente (pedido del usuario).
-        const ING_DIAS_PLAZO = { bancolombia: 7, datafono: 7, bancobogota: 7, addi: 7, gora: 30, coordinadora: 15, ecredit: 30 };
+        // Plazo de cobro por medio (CONFIG_NEGOCIO.financieras[medio].plazoDias).
+        const ING_DIAS_PLAZO = negocioPorMedio('plazoDias');
 
         // Clave de agrupación del cobro: el medio de pago guardado (cobros nuevos) o la empresa (antiguos).
         function ingClaveEmpresa(doc) {
@@ -6826,7 +6913,7 @@
                     data.remisiones.sort((a, b) => new Date(a.doc.fecha_remision) - new Date(b.doc.fecha_remision));
                     const icono = empIconos[empKey] || '💼';
                     const color = empColores[empKey] || '#6b7280';
-                    const diasPlazo = ING_DIAS_PLAZO[empKey] || 30;
+                    const diasPlazo = ING_DIAS_PLAZO[empKey] || CONFIG_NEGOCIO.plazoCobroPorDefecto;
                     const hoy = new Date();
                     const vencidos = data.remisiones.filter(r => {
                         const fv = new Date(r.doc.fecha_remision);
@@ -6863,7 +6950,7 @@
         async function ingAbrirEmpresa(empKey, empNombre) {
             ingEmpresaActiva = empKey;
             document.getElementById('ing-detalle-titulo').textContent = empNombre + ' — Remisiones Pendientes';
-            const diasPlazo = ING_DIAS_PLAZO[empKey] || 30;
+            const diasPlazo = ING_DIAS_PLAZO[empKey] || CONFIG_NEGOCIO.plazoCobroPorDefecto;
             const r = await gapi.client.drive.files.list({
                 q: `'${FOLDER_IDS.ingresos}' in parents and trashed=false and name contains 'Cobro-'`,
                 fields: 'files(id,name)', pageSize: 500
@@ -7580,7 +7667,7 @@
         // El inventario vive en la hoja de Google "INVENTARIO-EQUIPOS-IMAX" (carpeta principal) con
         // las pestañas Equipos / Movimientos / Precios. Los asesores ven Disponible y En mantenimiento;
         // el administrador (clave del archivo de claves) ve todo, ve el costo y puede editar.
-        const EQ_ARCHIVO = 'INVENTARIO-EQUIPOS-IMAX';
+        const EQ_ARCHIVO = CONFIG_NEGOCIO.hojaInventario;
         const EQ_COLUMNAS = ['IMEI', 'Modelo', 'Capacidad', 'Color', 'Condición', 'Batería', 'Estado',
             'Fecha ingreso', 'Fecha último movimiento', 'Último movimiento', 'Costo', 'Costo mantenimiento',
             'Precio venta', 'Remisión', 'Descripción original', 'Notas'];
@@ -8910,7 +8997,7 @@
                 const fuera = ['Vendido', 'De baja'].includes(antes);   // no se "revive" un equipo vendido o dado de baja
                 if (!cierre) {
                     if (!fuera) Object.assign(e, { estado: 'En mantenimiento', fechaMov: hoy, ultimoMov: `En mantenimiento (${docName})` });
-                    else e.notas = eqAgregarNota(e, `⚠️ ${docName} como equipo IMAX: verificar (figura ${antes})`);
+                    else e.notas = eqAgregarNota(e, `⚠️ ${docName} como equipo ${CONFIG_NEGOCIO.nombreCorto}: verificar (figura ${antes})`);
                     lote.cambios.push(e);
                     lote.movs.push([imei, eqNombre(e), 'Enviado a mantenimiento',
                         `${docName} · ${doc.falla_reportada || ''}${antes !== 'En mantenimiento' ? ` · estaba ${antes}` : ''}`]);
@@ -9032,8 +9119,9 @@
 
         // Medios que generan cobro pendiente en Ingresos (por el valor base, sin recargo).
         // gora/coordinadora/ecredit quedan por compatibilidad; ya no están en el menú.
-        const EMPRESAS_FINANCIERAS = ['bancolombia', 'datafono', 'bancobogota', 'addi', 'gora', 'coordinadora', 'ecredit'];
-        const EMPRESAS_NOMBRES = { bancolombia: 'Bancolombia', datafono: 'Datáfono', bancobogota: 'Banco de Bogotá' };
+        // Medios que crean cobro pendiente y el nombre de la empresa en el Cobro- (CONFIG_NEGOCIO.financieras).
+        const EMPRESAS_FINANCIERAS = Object.keys(negocioPorMedio('generaCobro'));
+        const EMPRESAS_NOMBRES = negocioPorMedio('empresa');
 
         async function registrarCobrosPendientes(documento, docName) {
             const pagosFinancieros = (documento.payments || [])
