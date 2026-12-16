@@ -913,6 +913,12 @@
         .res-barra-texto small { color: var(--gray-500); }
         .res-barra-fondo { background: var(--gray-100, #f3f4f6); border-radius: 6px; height: 10px; overflow: hidden; }
         .res-barra-relleno { background: var(--primary); height: 100%; border-radius: 6px; }
+        /* Fase 5: anulación completa (anul-) */
+        .anul-datos { background: var(--gray-50); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.6rem; line-height: 1.6; overflow-wrap: anywhere; }
+        .anul-sub { font-weight: 600; margin: 0.5rem 0 0.25rem; }
+        .anul-lista { margin: 0.25rem 0 0.5rem 1.2rem; padding: 0; text-align: left; }
+        .anul-lista li { margin-bottom: 0.25rem; overflow-wrap: anywhere; }
+        .anul-aviso { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 0.55rem 0.7rem; margin-top: 0.5rem; text-align: left; }
     </style>
 </head>
 <body>
@@ -2662,8 +2668,20 @@
                     Clave numérica de 4 dígitos
                 </div>
             </div>
-            <button class="btn btn-primary" onclick="procesarAnulacion()" style="margin-top: 1rem;">❌ Anular Remisión</button>
+            <button class="btn btn-primary" id="anul-btn-anular" onclick="procesarAnulacion()" style="margin-top: 1rem;">❌ Anular Remisión</button>
             <button class="btn btn-secondary" onclick="cerrarAnulacion()" style="margin-top: 0.5rem;">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- Fase 5: resultado de la anulación (anul…) -->
+    <div id="anul-resultado-modal" class="modal">
+        <div class="modal-content" style="max-width:460px;">
+            <div class="modal-header">
+                <h3 id="anul-resultado-titulo">Remisión anulada</h3>
+                <button class="modal-close" onclick="anulCerrarResultado()">×</button>
+            </div>
+            <div id="anul-resultado-texto" style="font-size:0.9rem;"></div>
+            <button class="btn btn-primary" onclick="anulCerrarResultado()" style="margin-top:1rem;">Entendido</button>
         </div>
     </div>
 
@@ -3455,6 +3473,9 @@
                     return;
                 case 'equipos_garantia':
                     await eqRegistrarDesdeGarantia(d.doc, d.docName, true);
+                    return;
+                case 'anular_relacionado':   // Fase 5: Prestado- / Cobro- de una remisión anulada
+                    await anulMarcarAnulado(d);
                     return;
                 case 'borrar_lock': {
                     try { await gapi.client.drive.files.delete({ fileId: d.fileId }); }
@@ -5777,40 +5798,233 @@
             document.getElementById('anulacion-clave').value = '';
         }
 
+        // ============= ANULACIÓN COMPLETA (Fase 5, prefijo anul…) =============
+        // Conserva lo de siempre (archivo Remision-NNNN-ANULACION.json en facturas, fila en la hoja y equipos vendidos de
+        // vuelta a Disponible) y además: verifica que la remisión exista y no esté anulada, pide confirmar mostrando
+        // cliente, total y fecha, y marca `anulado` los Prestado- / Cobro- de esa venta que NO tienen dinero (por la cola,
+        // releyendo cada archivo antes de escribir). Los que ya tienen pagos o abonos no se tocan: se avisan para
+        // revisarlos a mano, igual que las retomas que la venta metió al inventario.
+        let anulGuardando = false;
+        const anulSaltados = new Set();   // Prestado- / Cobro- que recibieron dinero mientras se anulaba (no se tocaron)
+
+        // ¿El Prestado- / Cobro- ya tiene dinero? (pagos, equipos pagados, abonos o estado pagado / recibido / parcial)
+        function anulTieneDinero(doc, clase) {
+            if (!doc) return false;
+            if (clase === 'cobro') return doc.estado === 'recibido' || doc.estado === 'parcial' || ingAbonosDe(doc).length > 0;
+            return doc.estado === 'pagado' || (Array.isArray(doc.pagos) && doc.pagos.length > 0) ||
+                (doc.equipos || []).some(e => e && e.pagado) || !!(doc.pago && Number(doc.pago.monto) > 0);
+        }
+
+        // Archivos de una carpeta cuyo nombre contiene `texto` (paginado): [{ id, name, createdTime }].
+        async function anulListar(carpeta, texto) {
+            const archivos = [];
+            let pageToken;
+            do {
+                const r = await gapi.client.drive.files.list({
+                    q: `'${carpeta}' in parents and trashed=false and name contains '${colaEscaparQ(texto)}'`,
+                    fields: 'nextPageToken, files(id, name, createdTime)', pageSize: 1000, pageToken
+                });
+                archivos.push(...(r.result.files || []));
+                pageToken = r.result.nextPageToken;
+            } while (pageToken);
+            return archivos;
+        }
+
+        async function anulLeerJson(fileId) {
+            const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+                { headers: { 'Authorization': 'Bearer ' + accessToken } });
+            if (r.status === 401) { try { sesionMostrarAviso(true); } catch (e) { /* sin aviso */ } throw { status: 401 }; }
+            if (!r.ok) throw { status: r.status, message: `Drive respondió ${r.status}` };
+            return await r.json();
+        }
+
+        // Lo que hay en Drive de esa remisión: el JSON, si ya está anulada, sus Prestado- / Cobro- y sus retomas.
+        async function anulRevisar(numeroFormateado) {
+            const remDoc = `Remision-${numeroFormateado}`;
+            const res = { remDoc, archivo: null, doc: null, anulacion: null, relacionados: [], retomas: [] };
+            const nombreAnul = `${remDoc}-ANULACION.json`;
+            const porNombre = async (carpeta, nombres) => (await gapi.client.drive.files.list({
+                q: `(${nombres.map(n => `name='${colaEscaparQ(n)}'`).join(' or ')}) and '${carpeta}' in parents and trashed=false`,
+                fields: 'files(id, name, createdTime)', pageSize: 100
+            })).result.files || [];
+            const enRemisiones = await porNombre(FOLDER_IDS.remisiones, [`${remDoc}.json`, nombreAnul]);
+            res.archivo = enRemisiones.find(f => f.name === `${remDoc}.json`) || null;
+            res.anulacion = enRemisiones.find(f => f.name === nombreAnul) || null;
+            if (!res.anulacion && FOLDER_IDS.facturas !== FOLDER_IDS.remisiones) {
+                res.anulacion = (await porNombre(FOLDER_IDS.facturas, [nombreAnul]))[0] || null;
+            }
+            if (!res.archivo || res.anulacion) return res;
+            res.doc = await anulLeerJson(res.archivo.id);
+            res.retomas = (res.doc.payments || []).filter(p => p && p.retomaItem)
+                .map(p => ({ descripcion: p.retomaItem.descripcion || 'Equipo recibido', imei: p.retomaItem.imei || '' }));
+            const prefijo = (clase) => new RegExp(`^${clase === 'cobro' ? 'Cobro' : 'Prestado'}-${remDoc}-.+\\.json$`);
+            const buscar = [
+                ['prestado', FOLDER_IDS.prestamosPagos, 'Prestado-'],
+                ['cobro', FOLDER_IDS.ingresos, 'Cobro-']
+            ];
+            for (const [clase, carpeta, texto] of buscar) {
+                const archivos = (await anulListar(carpeta, texto)).filter(f => prefijo(clase).test(f.name));
+                for (const f of archivos) {
+                    const doc = await anulLeerJson(f.id);
+                    if (!doc || doc.remision !== remDoc) continue;   // no es de esta venta
+                    const accion = doc.estado === 'anulado' ? 'ya'
+                        : (doc.estado === 'pendiente' && !anulTieneDinero(doc, clase)) ? 'anular' : 'dinero';
+                    res.relacionados.push({ clase, fileId: f.id, nombre: f.name, doc, accion,
+                        quien: clase === 'cobro' ? (doc.empresa || 'Empresa') : (doc.prestador || 'Prestador') });
+                }
+            }
+            return res;
+        }
+
+        function anulHtmlLista(lista, texto) {
+            return lista.length ? `<ul class="anul-lista">${lista.map(texto).join('')}</ul>` : '';
+        }
+
+        function anulHtmlConfirmar(rev) {
+            const d = rev.doc || {};
+            const total = d.totalItems != null ? Number(d.totalItems) || 0 : (d.items || []).reduce((s, i) => s + (Number(i.total) || 0), 0);
+            const productos = (d.items || []).map(i => compDescripcion(i));
+            const anular = rev.relacionados.filter(r => r.accion === 'anular');
+            const dinero = rev.relacionados.filter(r => r.accion === 'dinero');
+            const desc = r => `${r.clase === 'cobro' ? '🏦 Cobro a' : '🤝 Prestado de'} <strong>${escHtml(r.quien)}</strong>`;
+            return `<div class="anul-datos">
+                    <div>👤 Cliente: <strong>${escHtml(d.cliente || '-')}</strong></div>
+                    <div>💰 Total: <strong>${formatMoney(total)}</strong></div>
+                    <div>📅 Fecha: <strong>${escHtml(d.fecha ? compFechaHora(d.fecha) : '-')}</strong></div>
+                    <div>🙋 Asesor: <strong>${escHtml(d.asesor || '-')}</strong></div>
+                    ${productos.length ? `<div>📦 ${escHtml(productos.slice(0, 3).join(' · ') + (productos.length > 3 ? ` · +${productos.length - 3}` : ''))}</div>` : ''}
+                </div>
+                <div class="anul-sub">Al anular:</div>
+                <ul class="anul-lista">
+                    <li>📄 Se guarda la anulación y su fila en la hoja.</li>
+                    <li>📱 Los equipos vendidos en esta remisión vuelven a Disponible.</li>
+                    ${anular.length ? `<li>🚫 Se marcan como anulados (no tienen pagos):${anulHtmlLista(anular, r => `<li>${desc(r)}</li>`)}</li>` : ''}
+                </ul>
+                ${dinero.length ? `<div class="anul-aviso">⚠️ <strong>No se tocan</strong> porque ya tienen pagos o abonos. Revísalos a mano:${anulHtmlLista(dinero, r => `<li>${desc(r)}</li>`)}</div>` : ''}
+                ${rev.retomas.length ? `<div class="anul-aviso">🔄 <strong>Retomas</strong> que esta venta metió al inventario como Por revisar. No se borran: verifica a mano si el equipo sigue en el local.${anulHtmlLista(rev.retomas, t => `<li>${escHtml(t.descripcion)}${t.imei ? ' · IMEI ' + escHtml(t.imei) : ''}</li>`)}</div>` : ''}`;
+        }
+
+        // Paso de la cola: relee el Prestado- / Cobro- y lo marca anulado solo si sigue pendiente y sin dinero.
+        async function anulMarcarAnulado(d) {
+            const r = await fetch(`https://www.googleapis.com/drive/v3/files/${d.fileId}?alt=media`,
+                { headers: { 'Authorization': 'Bearer ' + accessToken } });
+            if (r.status === 404) return;   // ya no existe: nada que anular
+            if (r.status === 401) { try { sesionMostrarAviso(true); } catch (e) { /* sin aviso */ } throw { status: 401 }; }
+            if (!r.ok) throw { status: r.status, message: `Drive respondió ${r.status}` };
+            const doc = await r.json();
+            if (!doc || doc.remision !== d.remision || doc.estado === 'anulado') return;
+            if (doc.estado !== 'pendiente' || anulTieneDinero(doc, d.clase)) {
+                console.warn(`Anulación: ${d.nombre} recibió dinero mientras se anulaba; no se toca.`);
+                anulSaltados.add(d.fileId);
+                return;
+            }
+            const nuevo = { ...doc, estado: 'anulado', anulacion: d.anulacion };
+            const form = new FormData();
+            form.append('metadata', new Blob([JSON.stringify({ name: d.nombre })], { type: 'application/json' }));
+            form.append('file', new Blob([JSON.stringify(nuevo, null, 2)], { type: 'application/json' }));
+            const p = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${d.fileId}?uploadType=multipart`,
+                { method: 'PATCH', headers: { 'Authorization': 'Bearer ' + accessToken }, body: form });
+            if (p.status === 401) { try { sesionMostrarAviso(true); } catch (e) { /* sin aviso */ } throw { status: 401 }; }
+            if (!p.ok) throw { status: p.status, message: `Drive respondió ${p.status}` };
+        }
+
+        function anulCerrarResultado() { document.getElementById('anul-resultado-modal').classList.remove('active'); }
+
         async function procesarAnulacion() {
+            if (anulGuardando) return;
             const asesor = document.getElementById('anulacion-asesor').value;
             const numero = document.getElementById('anulacion-numero').value;
             const motivo = document.getElementById('anulacion-motivo').value.trim();
             const clave = document.getElementById('anulacion-clave').value;
-            if (!asesor || !numero || !motivo || !clave) {
-                mostrarToast('⚠️ Complete todos los campos obligatorios'); return;
-            }
+            if (!asesor) { valMarcarCampo('anulacion-asesor', 'Selecciona tu nombre'); return; }
+            if (!numero || !(parseInt(numero, 10) > 0)) { valMarcarCampo('anulacion-numero', 'Escribe el número de la remisión'); return; }
+            if (!motivo) { valMarcarCampo('anulacion-motivo', 'Escribe el motivo de la anulación'); return; }
+            if (!clave) { valMarcarCampo('anulacion-clave', 'Escribe tu clave'); return; }
             if (clave.length !== 4 || !/^\d+$/.test(clave)) {
                 mostrarToast('⚠️ La clave debe ser de 4 dígitos numéricos'); return;
             }
             if (clavesAsesores[asesor] !== clave) {
                 mostrarToast('❌ Clave incorrecta'); return;
             }
-            mostrarToast('☁️ Procesando anulación...');
+            anulGuardando = true;
+            const btn = document.getElementById('anul-btn-anular');
+            const textoBtn = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Revisando la remisión...'; }
             try {
-                const numeroFormateado = String(numero).padStart(4, '0');
-                const docName = `Remision-${numeroFormateado}-ANULACION`;
+                const numeroFormateado = String(parseInt(numero, 10)).padStart(4, '0');
+                const remDoc = `Remision-${numeroFormateado}`;
+                const docName = `${remDoc}-ANULACION`;
+                // Si esta venta todavía tiene pasos por subir en este celular, anularla dejaría prestados / cobros sin anular.
+                if ((await colaPendientesDe(remDoc)).length) {
+                    mostrarToast(`⏳ La ${remDoc} todavía tiene pasos por subir en este celular (☁️). Anúlala cuando terminen.`, 8000);
+                    return;
+                }
+                const rev = await anulRevisar(numeroFormateado);
+                if (rev.anulacion) {
+                    mostrarToast(`⚠️ La ${remDoc} ya fue anulada${rev.anulacion.createdTime ? ' el ' + bsqFechaCorta(rev.anulacion.createdTime) : ''}`, 6000);
+                    return;
+                }
+                if (!rev.archivo) { valMarcarCampo('anulacion-numero', `No existe la ${remDoc} en Drive`); return; }
+                if (!(await valConfirmar(`❌ ¿Anular la ${remDoc}?`, anulHtmlConfirmar(rev), 'Sí, anular', 'Cancelar'))) return;
+                if (btn) btn.innerHTML = '⏳ Anulando... no cierres ni recargues';
+
+                const anular = rev.relacionados.filter(r => r.accion === 'anular');
+                const dinero = rev.relacionados.filter(r => r.accion === 'dinero');
+                const d = rev.doc || {};
                 const anulacion = {
                     tipo: 'anulacion', remisionAnulada: numeroFormateado,
                     asesor, motivo,
                     fechaAnulacion: fechaLocalISO(),
-                    validadoPorClave: true
+                    validadoPorClave: true,
+                    // Fase 5 (campos nuevos)
+                    cliente: d.cliente || '', totalVenta: d.totalItems != null ? Number(d.totalItems) || 0 : null,
+                    fechaRemision: d.fecha || '',
+                    relacionadosAnulados: anular.map(r => r.nombre),
+                    conDineroSinTocar: dinero.map(r => r.nombre),
+                    retomasPorRevisar: rev.retomas
                 };
-                const jsonResult = await subirArchivoDrive(
-                    JSON.stringify(anulacion, null, 2), `${docName}.json`, FOLDER_IDS.facturas
-                );
+                // 1) El archivo de anulación: desde aquí la remisión está anulada.
+                const jsonResult = await colaSubirPrincipal(JSON.stringify(anulacion, null, 2), `${docName}.json`, FOLDER_IDS.facturas);
+                try { bsqAnuladas.set(parseInt(numeroFormateado, 10), { fileId: jsonResult.id, fecha: anulacion.fechaAnulacion }); } catch (e) { /* índice de búsqueda */ }
+
+                // 2) Prestado- / Cobro- sin dinero → anulado, por la cola (relee antes de escribir; repetir no daña).
+                const pasos = anular.map(r => ({ grupo: docName, tipo: 'anular_relacionado',
+                    titulo: `🚫 Anular ${r.clase === 'cobro' ? 'cobro a' : 'prestado de'} ${r.quien}`,
+                    datos: { fileId: r.fileId, nombre: r.nombre, clase: r.clase, remision: remDoc,
+                             anulacion: { documento: docName, fecha: anulacion.fechaAnulacion, asesor, motivo } } }));
+                let pendientes = [];
+                if (pasos.length) {
+                    anular.forEach(r => anulSaltados.delete(r.fileId));
+                    await colaAgregar(pasos);
+                    await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                    pendientes = await colaPendientesDe(docName);
+                    if (pendientes.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                }
+
+                // 3) Fila en la hoja y equipos de vuelta a Disponible (igual que antes; avisan si fallan).
                 await agregarAnulacionExcel(anulacion, docName, jsonResult.id);
                 cerrarAnulacion();
-                mostrarToast('✅ Remisión anulada correctamente');
-                await eqRevertirAnulacion(numeroFormateado, asesor);   // equipos vendidos vuelven a Disponible
+                await eqRevertirAnulacion(numeroFormateado, asesor);
+
+                // 4) Qué pasó y qué queda por revisar a mano (también lo que recibió dinero mientras se anulaba).
+                const saltados = anular.filter(r => anulSaltados.has(r.fileId));
+                saltados.forEach(r => dinero.push(r));
+                const hechos = anular.length - pendientes.length - saltados.length;
+                const desc = r => `${r.clase === 'cobro' ? '🏦 Cobro a' : '🤝 Prestado de'} <strong>${escHtml(r.quien)}</strong>`;
+                document.getElementById('anul-resultado-titulo').textContent = `✅ ${remDoc} anulada`;
+                document.getElementById('anul-resultado-texto').innerHTML = `
+                    <div>👤 ${escHtml(d.cliente || '-')} · ${formatMoney(Number(d.totalItems) || 0)}</div>
+                    ${anular.length ? `<div class="anul-sub">🚫 Anulados: ${hechos} de ${anular.length}${anulHtmlLista(anular, r => `<li>${desc(r)}</li>`)}</div>` : ''}
+                    ${pendientes.length ? `<div class="cola-caja" style="display:block;">☁️ ${pendientes.length} quedaron guardados en el celular y se suben solos cuando haya conexión.</div>` : ''}
+                    ${dinero.length ? `<div class="anul-aviso">⚠️ <strong>Revisar a mano</strong> (ya tenían pagos o abonos):${anulHtmlLista(dinero, r => `<li>${desc(r)}</li>`)}</div>` : ''}
+                    ${rev.retomas.length ? `<div class="anul-aviso">🔄 <strong>Retomas por verificar</strong> en el inventario:${anulHtmlLista(rev.retomas, t => `<li>${escHtml(t.descripcion)}${t.imei ? ' · IMEI ' + escHtml(t.imei) : ''}</li>`)}</div>` : ''}`;
+                document.getElementById('anul-resultado-modal').classList.add('active');
             } catch (error) {
                 console.error('Error procesando anulación:', error);
-                mostrarToast('❌ Error al procesar anulación');
+                mostrarToast(`❌ No se pudo anular (${colaMotivo(error)}). Intenta de nuevo.`, 7000);
+            } finally {
+                anulGuardando = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = textoBtn; }
             }
         }
 
