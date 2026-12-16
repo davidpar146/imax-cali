@@ -64,6 +64,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
 | Resumen del día      | `res…`           | Cifras del día con clave + permiso `ver_resumen` / administrador |
+| Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
 
 ### Convenciones de naming ya en uso
 - Selector de prestadores en Remisiones: `prest-chips-list`, `item-prestado-por`, `prestadoresLista` (lista compartida).
@@ -152,6 +153,19 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   por medio y por asesor principal (barras `resHtmlBarras`), lista del día con anuladas tachadas y "Compartir por
   WhatsApp" (`resMensaje`, sin costos). La sesión (`resAsesor`) se cierra con "Salir", al ir a otro módulo
   (`mostrarModulo` llama `resCerrarSesion(true)`) o tras `RES_INACTIVO_MS` (5 min) en segundo plano, y borra lo pintado.
+- **Anulación completa (Fase 5, `anul…`)**: `procesarAnulacion()` (botón `anul-btn-anular`, bloqueado con `anulGuardando`)
+  valida asesor / número / motivo / clave, no deja anular si la remisión tiene pasos en la cola, y con `anulRevisar` lee
+  Drive: si no existe `Remision-NNNN.json` marca el campo; si ya hay `Remision-NNNN-ANULACION.json` (facturas o remisiones)
+  dice cuándo se anuló. Pide confirmar con `valConfirmar` (`anulHtmlConfirmar`: cliente, total, fecha, asesor, productos,
+  qué se anula, qué no se toca y retomas; sin costos). Luego, en este orden: `Remision-NNNN-ANULACION.json` en facturas
+  con `colaSubirPrincipal` (campos de siempre + `cliente`, `totalVenta`, `fechaRemision`, `relacionadosAnulados`,
+  `conDineroSinTocar`, `retomasPorRevisar`) → los `Prestado-`/`Cobro-` de esa remisión (`doc.remision` igual) que están
+  `pendiente` y SIN dinero (`anulTieneDinero`: pagos, equipos pagados, abonos, estado pagado / recibido / parcial) pasan a
+  `estado: 'anulado'` + `anulacion {documento, fecha, asesor, motivo}` por la cola (paso `anular_relacionado` →
+  `anulMarcarAnulado`, que relee el archivo y no escribe si ya recibió dinero, ya está anulado o no existe) → fila en la
+  hoja (`agregarAnulacionExcel`) → `eqRevertirAnulacion`. Los que tienen dinero y las retomas NO se tocan: se listan
+  para revisar a mano en `anul-resultado-modal`. Prestadores (solo `pendiente`) e Ingresos (`ingEstaAbierto`) ignoran
+  lo `anulado`. El permiso `anular_remisiones` todavía NO se exige (decisión pendiente de David): basta la clave.
 - **Borrador de remisión (`borrador…`)**: el formulario se guarda en IndexedDB (`imax_cola`, almacén `borradores`, id
   `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
   y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);
