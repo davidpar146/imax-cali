@@ -146,6 +146,13 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   corregido (`eqImeiCorregidoDe`, dos IMEI válidos nunca difieren en un dígito) → corrige el IMEI y pasa a Disponible
   solo si en el Excel lo está. Los Disponibles que no están solo se listan. Nada se escribe hasta "Aplicar"
   (`eqAplicarConteo`), que relee la hoja y salta lo que cambió de estado mientras se revisaba. Deja movimientos.
+- **Equipos — deshacer un conteo** (solo admin): el botón `eq-btn-deshacer-conteo` ("↩️ Deshacer conteo") solo aparece
+  si hay equipos en Por revisar cuyo "Último movimiento" sigue siendo el del conteo (`EQ_MOV_CONTEO_REVISAR`; lo
+  muestra/oculta `eqActualizarBotonDeshacer()` desde `eqRender`). `eqAbrirDeshacerConteo` relee la hoja y lista esos
+  equipos por día del conteo (modal `eq-deshacer-modal`, todos marcados, casilla "Todos"); `eqAplicarDeshacerConteo`
+  relee otra vez, salta lo que tuvo otro movimiento, los devuelve a Disponible, quita la nota "No apareció en el conteo
+  del …" (`eqQuitarNota`) y deja movimiento "Se deshizo el conteo del …". Nació por el conteo del 15/12/2026, aplicado
+  con un archivo de equipos nuevos: pasó 124 Disponibles a Por revisar.
 - **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
   `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
   precio, remisión) y mete cada **retoma** de iPhone como **Por revisar** con costo = valor de la retoma (si el

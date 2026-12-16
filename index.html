@@ -2315,6 +2315,7 @@
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirEquipo(null)">➕ Agregar equipo</button>
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirPrecios()">💲 Lista de precios</button>
                 <button class="btn btn-primary" id="eq-btn-conteo" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirConteo()">📋 Cotejar conteo</button>
+                <button class="btn btn-secondary" id="eq-btn-deshacer-conteo" style="display:none; flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirDeshacerConteo()">↩️ Deshacer conteo</button>
                 <input type="file" id="eq-archivo-excel" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" onchange="eqImportarExcel(event)">
                 <input type="file" id="eq-archivo-conteo" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none;" onchange="eqCotejarConteo(event)">
             </div>
@@ -2449,6 +2450,18 @@
             </div>
             <div id="eq-conteo-resultado"></div>
             <button class="btn btn-success" id="eq-btn-aplicar-conteo" style="margin-top:0.75rem;" onclick="eqAplicarConteo()">✅ Aplicar los cambios marcados</button>
+        </div>
+    </div>
+
+    <!-- Equipos: deshacer un conteo aplicado por error -->
+    <div id="eq-deshacer-modal" class="modal">
+        <div class="modal-content" style="max-width:560px;">
+            <div class="modal-header">
+                <h3>↩️ Deshacer un conteo</h3>
+                <button class="modal-close" onclick="eqCerrarModal('eq-deshacer-modal')">×</button>
+            </div>
+            <div id="eq-deshacer-resultado"></div>
+            <button class="btn btn-success" id="eq-btn-aplicar-deshacer" style="margin-top:0.75rem;" onclick="eqAplicarDeshacerConteo()">↩️ Devolver a Disponible los marcados</button>
         </div>
     </div>
 
@@ -7874,6 +7887,7 @@
         function eqRender() {
             const cont = document.getElementById('eq-contenido');
             if (!cont || !eqCargado) return;
+            eqActualizarBotonDeshacer();
             const permitidos = eqEstadosPermitidos();
             const filtros = eqAdmin ? [...EQ_ESTADOS, 'Todos'] : [...EQ_ESTADOS_ASESOR, 'Todos'];
             if (!filtros.includes(eqFiltro)) eqFiltro = 'Disponible';
@@ -8474,7 +8488,7 @@
                 ${hayCambios ? '<p style="font-size:0.8rem; color:var(--gray-600);">Revisa la lista y desmarca lo que no quieras cambiar. Solo se corrigen los Disponibles.</p>' : ''}
                 ${seccion('✅ En el Excel están Disponibles: pasan a Disponible', 'disponible', c => `IMEI ${mantEsc(c.imei)} · en la app estaba: ${mantEsc(c.antes)}${aviso(c)}`)}
                 ${seccion('🔢 IMEI mal digitado: se corrige', 'imei', c => `En la app: ${mantEsc(c.imei)} → en el Excel: <strong>${mantEsc(c.imeiNuevo)}</strong>${c.aDisponible && c.antes !== 'Disponible' ? ` · pasa de ${mantEsc(c.antes)} a Disponible` : ''}${aviso(c)}`)}
-                ${muchos ? `<p style="font-size:0.8rem; color:var(--danger); margin-top:0.75rem;">⚠️ Hay ${revisar.length} Disponibles de la app que no vienen Disponibles en el Excel. ¿El archivo trae todos los equipos? Quedaron sin marcar: márcalos solo si de verdad no están.</p>` : ''}
+                ${muchos ? `<p style="font-size:0.8rem; color:var(--danger); margin-top:0.75rem;">⚠️ Hay ${revisar.length} Disponibles de la app que no vienen Disponibles en el Excel. ¿El archivo trae todos los equipos? Quedaron sin marcar: márcalos solo si de verdad no están. Si el archivo solo trae equipos nuevos, cierra esto y usa ⬆️ Cargar Excel.</p>` : ''}
                 ${seccion('🔍 No están Disponibles en el Excel: pasan a Por revisar', 'revisar', c => `IMEI ${mantEsc(c.imei)} · estaba Disponible en la app${c.enExcel ? ` · en el Excel: <strong>${mantEsc(c.enExcel)}</strong>` : ' · no viene en el Excel'}`)}
                 ${faltan.length ? `<div style="font-weight:600; font-size:0.88rem; margin:0.75rem 0 0.35rem;">➕ Disponibles en el Excel que no están en la app (${faltan.length})</div>
                     <div style="font-size:0.8rem; color:var(--gray-600); background:var(--gray-50); border-radius:6px; padding:0.4rem 0.6rem;">
@@ -8510,7 +8524,7 @@
                     } else {
                         const nuevo = c.tipo === 'revisar' ? 'Por revisar' : 'Disponible';
                         e.estado = nuevo;
-                        e.ultimoMov = c.tipo === 'revisar' ? 'Conteo: no apareció en la tienda' : 'Conteo: está en la tienda';
+                        e.ultimoMov = c.tipo === 'revisar' ? EQ_MOV_CONTEO_REVISAR : 'Conteo: está en la tienda';
                         if (c.tipo === 'revisar') e.notas = eqAgregarNota(e, `No apareció en el conteo del ${eqFechaCorta(hoy)}`);
                         movs.push([e.imei, eqNombre(e), `Cambio de estado: ${c.antes} → ${nuevo}`, `Conteo físico: ${c.tipo === 'revisar' ? 'no apareció en la tienda' : 'está en la tienda'}`]);
                     }
@@ -8527,6 +8541,120 @@
             } catch (e) {
                 console.error('Error aplicando el conteo:', e);
                 mostrarToast(eqMensajeError(e, 'No se pudo aplicar el conteo'), 7000);
+            } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        // ----- Deshacer un conteo aplicado por error -----
+        // Un equipo que 📋 Cotejar conteo pasó de Disponible a Por revisar y al que no le ha pasado nada más desde entonces
+        // (su "Último movimiento" sigue siendo el del conteo) puede volver a Disponible. Lo vendido, enviado a
+        // mantenimiento o editado después ya tiene otro último movimiento y no aparece. Se agrupa por día del conteo y
+        // NADA se escribe hasta "Devolver a Disponible"; al aplicar se relee la hoja y se salta lo que cambió.
+        const EQ_MOV_CONTEO_REVISAR = 'Conteo: no apareció en la tienda';   // lo escribe eqAplicarConteo
+        let eqDeshacerLista = [];   // [{imei, nombre, fecha}]
+
+        function eqCandidatosDeshacer(equipos) {
+            return equipos.filter(e => e.estado === 'Por revisar' && e.ultimoMov === EQ_MOV_CONTEO_REVISAR);
+        }
+
+        function eqActualizarBotonDeshacer() {
+            const btn = document.getElementById('eq-btn-deshacer-conteo');
+            if (btn) btn.style.display = eqAdmin && eqCandidatosDeshacer(eqEquipos).length ? '' : 'none';
+        }
+
+        // Quita la última aparición exacta de una nota (las notas se unen con " | ", ver eqAgregarNota)
+        function eqQuitarNota(notas, nota) {
+            const partes = String(notas || '').split(' | ');
+            const i = partes.lastIndexOf(nota);
+            if (i >= 0) partes.splice(i, 1);
+            return partes.filter(Boolean).join(' | ');
+        }
+
+        async function eqAbrirDeshacerConteo() {
+            if (!eqAdmin || eqGuardando) return;
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-deshacer-conteo');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Revisando...';
+            try {
+                await eqLeerInventario();
+                eqRender();
+                eqDeshacerLista = eqCandidatosDeshacer(eqEquipos).map(e => ({ imei: e.imei, nombre: eqNombre(e), fecha: e.fechaMov }));
+                if (!eqDeshacerLista.length) { mostrarToast('ℹ️ No hay equipos que un conteo haya pasado a Por revisar'); return; }
+                eqRenderDeshacer();
+                document.getElementById('eq-deshacer-modal').classList.add('active');
+            } catch (e) {
+                console.error('Error revisando los conteos:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo leer el inventario'), 7000);
+            } finally {
+                eqGuardando = false;
+                btn.disabled = false; btn.innerHTML = textoBtn;
+            }
+        }
+
+        function eqRenderDeshacer() {
+            const fechas = [...new Set(eqDeshacerLista.map(c => c.fecha))].sort().reverse();
+            document.getElementById('eq-deshacer-resultado').innerHTML = `
+                <p style="font-size:0.82rem; color:var(--gray-600); margin-bottom:0.3rem;">Estos equipos pasaron de Disponible a Por revisar con 📋 Cotejar conteo y no han tenido otro movimiento desde entonces. Los marcados vuelven a Disponible y se les quita la nota del conteo.</p>
+                ${fechas.map(f => {
+                    const lista = eqDeshacerLista.map((c, i) => ({ c, i })).filter(x => x.c.fecha === f);
+                    return `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin:0.75rem 0 0.35rem;">
+                            <span style="font-weight:600; font-size:0.88rem;">Conteo del ${eqFechaCorta(f)} (${lista.length})</span>
+                            <label style="display:flex; gap:0.3rem; align-items:center; font-size:0.8rem; cursor:pointer;">
+                                <input type="checkbox" class="eq-deshacer-todos" data-fecha="${mantEsc(f)}" checked onchange="eqDeshacerMarcarTodos(this)" style="width:auto;"> Todos</label>
+                        </div>
+                        <div style="max-height:45vh; overflow-y:auto;">${lista.map(x => `
+                            <label style="display:flex; gap:0.5rem; align-items:flex-start; padding:0.45rem 0.55rem; border:1px solid var(--gray-200); border-radius:8px; margin-bottom:0.35rem; cursor:pointer;">
+                                <input type="checkbox" class="eq-deshacer-chk" data-i="${x.i}" data-fecha="${mantEsc(f)}" checked style="margin-top:0.2rem; width:auto;">
+                                <span style="font-size:0.82rem;"><strong>${mantEsc(x.c.nombre)}</strong><br>
+                                <span style="color:var(--gray-600);">IMEI ${mantEsc(x.c.imei)}</span></span></label>`).join('')}
+                        </div>`;
+                }).join('')}`;
+        }
+
+        function eqDeshacerMarcarTodos(chk) {
+            document.querySelectorAll('#eq-deshacer-resultado .eq-deshacer-chk')
+                .forEach(c => { if (c.dataset.fecha === chk.dataset.fecha) c.checked = chk.checked; });
+        }
+
+        async function eqAplicarDeshacerConteo() {
+            if (!eqAdmin || eqGuardando) return;
+            const marcados = [...document.querySelectorAll('#eq-deshacer-resultado .eq-deshacer-chk:checked')]
+                .map(ch => eqDeshacerLista[+ch.dataset.i]).filter(Boolean);
+            if (!marcados.length) { mostrarToast('⚠️ No hay equipos marcados'); return; }
+            eqGuardando = true;
+            const btn = document.getElementById('eq-btn-aplicar-deshacer');
+            const textoBtn = btn.innerHTML;
+            btn.disabled = true; btn.innerHTML = '⏳ Aplicando...';
+            try {
+                const id = eqSheetId || await eqBuscarArchivo();
+                if (!id) throw new Error('No se encontró la hoja de inventario');
+                const porImei = await eqLeerFilasEquipos(id);   // filas actuales de la hoja
+                const hoy = eqHoy(), cambios = [], movs = [];
+                marcados.forEach(c => {
+                    const e = porImei.get(c.imei);
+                    // tuvo otro movimiento mientras se revisaba (p. ej. se vendió): no se toca
+                    if (!e || e.estado !== 'Por revisar' || e.ultimoMov !== EQ_MOV_CONTEO_REVISAR) return;
+                    const dia = eqFechaCorta(e.fechaMov);
+                    e.estado = 'Disponible';
+                    e.ultimoMov = `Se deshizo el conteo del ${dia}: vuelve a Disponible`;
+                    e.notas = eqQuitarNota(e.notas, `No apareció en el conteo del ${dia}`);
+                    e.fechaMov = hoy;
+                    movs.push([e.imei, eqNombre(e), 'Cambio de estado: Por revisar → Disponible', `Se deshizo el conteo del ${dia}`]);
+                    cambios.push(e);
+                });
+                if (cambios.length) {
+                    await eqEscribirFilas(id, cambios, []);
+                    await eqRegistrarMovimientos(id, movs);
+                }
+                eqCerrarModal('eq-deshacer-modal');
+                mostrarToast(cambios.length ? `✅ ${cambios.length} equipo(s) volvieron a Disponible` : 'ℹ️ No había nada por cambiar');
+                await eqCargar();
+            } catch (e) {
+                console.error('Error deshaciendo el conteo:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo deshacer el conteo'), 7000);
             } finally {
                 eqGuardando = false;
                 btn.disabled = false; btn.innerHTML = textoBtn;
