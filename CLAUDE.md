@@ -402,4 +402,6 @@ Antes de declarar terminado cualquier ajuste a `index.html`, verificar:
 
 - Comentarios y mensajes de UI en **español**.
 - Mantener el esquema visual existente (variables CSS `--primary`, `--success`, `--danger`, etc.).
+- Encabezado (`.header`): rejilla de 2 columnas (título y subtítulo | `drive-status` arriba y `menu-gestion` abajo), con
+  letra más pequeña hasta 480 px. No volver a poner esas piezas con `position: absolute` (se montaban sobre el título).
 - No introducir dependencias externas nuevas sin confirmar.
