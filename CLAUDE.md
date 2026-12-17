@@ -62,7 +62,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Garantías / Cambios  | `gar…`           | Cambio de equipo, diferencia de precios, autorización por clave |
 | Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
-| Inventario / Gastos  | `inv…`, `gas…`   | Inventario y gastos con categorías y aprobaciones |
+| Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
 | Resumen del día      | `res…`           | Cifras del día con clave + permiso `ver_resumen` / administrador |
@@ -331,6 +331,22 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `ingreso_registrado` queda como resumen. `ingAplicarPago` relee cada cobro antes de escribir, salta los que ya
   no están abiertos, revisa la respuesta de Drive y, si una escritura falla, se detiene y dice cuánto falta.
   Botón `ing-btn-aplicar` bloqueado mientras aplica (`ingAplicando`).
+- **Gastos (Fase 8, `gas…`)**: menú `menu-gas-gastos` → `gasAbrir()` (pone `gasVista = 'gastos'`). Comparte el contenedor
+  `modulo-gastos` con Inventario: `gasInicializar` muestra `gas-vista-gastos` solo si se entró por `gasAbrir`; 📦 Inventario
+  sigue abriendo las bajas y ya no carga categorías ni número de gastos. Entrada con asesor + clave (`gasEntrar`; la lista
+  solo trae a quien `tienePermiso(n, 'registrar_gastos')`, el administrador incluido, sin lista de respaldo). La sesión
+  (`gasAsesor`) se cierra con 🔒 Salir, al ir a otro módulo (`mostrarModulo` llama `gasCerrarSesion(true)`) o tras
+  `GAS_INACTIVO_MS` (5 min) en segundo plano, y borra lo pintado. Formato heredado de Skadii v25 sin renombrar campos:
+  `Gasto-NNNN.json` (se muestra `Gas-NNNN`) en la carpeta `gastos`; solo se agregan `soporte_archivo` / `soporte_archivo2`.
+  `gasGuardar`: valida con `valMarcarCampo` (categoría, proveedor, descripción, monto, fecha), pregunta si la fecha es
+  futura o falta la foto, bloquea (`gasGuardando` + `gas-btn-guardar`), relee el número (`colaNumeroLibre(…, 'Gasto-', …)`),
+  sube el JSON con `colaSubirPrincipal` y las fotos `Gasto-NNNN-Soporte(2).jpg` por la cola. Categorías en
+  `CATEGORIAS-GASTOS.json` (`{ categorias: [...] }`): sin archivo se usan `GAS_CATS_DEFAULT` y **no** se crea al leer;
+  `gasGuardarCategorias(cambio)` relee, aplica el cambio y reescribe (revisa `resp.ok`) o crea el archivo. Cualquiera con
+  el permiso agrega (sin repetir, ignora mayúsculas y tildes); quitar solo el administrador, y nunca deja la lista vacía.
+  Lista "Gastos y totales" (`gasCargarLista` con `driveLeerJsonCarpeta(carpeta, 'Gasto-', true)`: `soloJson` no lee las
+  fotos y `todos` trae lo listado para enlazarlas) con filtro por mes (`gas-filtro-mes`, el actual por defecto), total,
+  barras por categoría y por forma de pago (`resHtmlBarras`) y detalle con 📄 Ver / 📸 Soporte.
 - **Compatibilidad entre módulos**: el módulo "Pagar Prestadores" detecta archivos cuyo nombre
   empieza por `Prestado-` en la carpeta `prestamosPagos`, con `estado: 'pendiente'` y un array
   `equipos[]`. Cualquier registro nuevo de equipo prestado DEBE seguir ese mismo formato para que
