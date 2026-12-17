@@ -4,6 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Sistema</title>
+    <!-- Fase 7: app instalable (manifest.json + sw.js sin caché + icons/) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2563eb">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="IMAX CALI">
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
     <script src="https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
     <script src="https://apis.google.com/js/api.js"></script>
@@ -923,6 +932,14 @@
         .prestador-body:not(.open) { display: none; }
         .prest-dias-alerta { color: #c2410c; font-weight: 700; }
         .anul-aviso { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 0.55rem 0.7rem; margin-top: 0.5rem; text-align: left; }
+        /* Fase 7: app instalable (pwa…) e ingreso sin fricción (sesion…) */
+        .pwa-btn-instalar { margin-top: 1.25rem; background: white; color: var(--primary); border: 2px solid var(--primary); border-radius: 10px; padding: 0.7rem 1.2rem; font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+        .pwa-pasos { text-align: left; padding-left: 1.3rem; line-height: 1.5; margin: 0.75rem 0 1rem; font-size: 0.95rem; }
+        .pwa-pasos li { margin-bottom: 0.5rem; }
+        .sesion-correo { display: inline-block; font-size: 0.85rem; font-weight: 600; opacity: 0.92; overflow-wrap: anywhere; }
+        .sesion-otra-cuenta { margin-top: 0.75rem; background: none; border: none; color: var(--primary); text-decoration: underline; font-size: 0.85rem; cursor: pointer; }
+        .menu-cuenta { padding: 0.45rem 1rem 0.2rem; font-size: 0.75rem; color: var(--gray-600); overflow-wrap: anywhere; }
+        .sesion-lista { padding-left: 1.2rem; margin-top: 0.35rem; }
     </style>
 </head>
 <body>
@@ -939,6 +956,8 @@
             <p style="font-size: 0.875rem; color: var(--gray-500); margin-top: 1rem;">
                 Se subirán automáticamente todos los documentos y fotos a tu Google Drive
             </p>
+            <!-- Fase 7: se muestra solo si el celular deja instalar la app y aún no está instalada (pwa…) -->
+            <button type="button" id="pwa-btn-instalar-login" class="pwa-btn-instalar" style="display:none;" onclick="pwaInstalar()">📲 Instalar app</button>
         </div>
     </div>
 
@@ -965,6 +984,11 @@
                 <button class="menu-item" id="menu-resumen" onclick="mostrarModulo('resumen')">📊 Resumen del día</button>
                 <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
                 <button class="menu-item" id="menu-anular" onclick="mostrarAnular()">❌ Anular Remisión</button>
+                <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
+                <!-- Fase 7: cuenta de Google de este celular, instalar la app y cerrar sesión -->
+                <div id="menu-cuenta" class="menu-cuenta" style="display:none;"></div>
+                <button class="menu-item" id="menu-instalar" style="display:none;" onclick="pwaInstalar()">📲 Instalar app</button>
+                <button class="menu-item" id="menu-cerrar-sesion" onclick="sesionCerrar()">🚪 Cerrar sesión de Google</button>
             </div>
         </div>
     </div>
@@ -2713,6 +2737,20 @@
         </div>
     </div>
 
+    <!-- Fase 7: pasos para instalar en iPhone (Safari no tiene aviso de instalar) -->
+    <div id="pwa-ios-modal" class="modal" style="z-index:3100;">
+        <div class="modal-content" style="max-width:400px;">
+            <h3 style="margin-bottom:0.4rem;">📲 Instalar <span class="negocio-nombre"></span> en el iPhone</h3>
+            <ol class="pwa-pasos">
+                <li>Abre esta página en <b>Safari</b>.</li>
+                <li>Toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba ⬆️), abajo en la pantalla.</li>
+                <li>Baja y toca <b>"Añadir a pantalla de inicio"</b>.</li>
+                <li>Toca <b>"Añadir"</b>. Queda el ícono azul junto a tus apps: ábrela siempre desde ahí.</li>
+            </ol>
+            <button type="button" class="btn btn-primary" style="width:100%;" onclick="pwaCerrarIos()">Entendido</button>
+        </div>
+    </div>
+
     <div id="toast" class="toast"></div>
     <!-- Aviso de sesión de Google por vencer / vencida (módulo sesion…) -->
     <div id="sesion-aviso" style="display:none; position:fixed; top:0; left:0; right:0; z-index:3000; background:var(--danger); color:white; padding:0.6rem 1rem; font-size:0.9rem; font-weight:600; text-align:center; box-shadow:0 2px 8px rgba(0,0,0,0.25);">
@@ -2997,38 +3035,52 @@
 
         function maybeEnableButtons() {
             if (gapiInited && gisInited) {
-                document.getElementById('google-signin-button').innerHTML = `
-                    <button class="btn btn-primary" onclick="handleAuthClick()" style="padding: 1rem 2rem;">
-                        🔐 Continuar con Google
-                    </button>`;
+                // Fase 7: la primera vez intenta entrar solo con el permiso guardado (sesionEntrarSolo)
+                if (!sesionAutoIntentado) {
+                    sesionAutoIntentado = true;
+                    sesionEntrarSolo()
+                        .then(entro => { if (!entro) sesionPintarBotonLogin(); })
+                        .catch(err => { console.warn('No se pudo entrar solo:', err); sesionPintarBotonLogin(); });
+                    return;
+                }
+                sesionPintarBotonLogin();
             } else {
                 document.getElementById('google-signin-button').innerHTML = `
                     <div style="padding: 1rem; color: var(--gray-600);">⏳ Cargando...</div>`;
             }
         }
 
-        function handleAuthClick() {
+        // Fase 7: con la cuenta recordada, la ventana de Google se abre y se cierra sola (login_hint, sin
+        // pedir elegir la cuenta). Sin cuenta recordada, o con "Usar otra cuenta" (otraCuenta = true), se elige.
+        function handleAuthClick(otraCuenta) {
             tokenClient.callback = async (resp) => {
                 if (resp.error !== undefined) throw (resp);
                 accessToken = gapi.client.getToken().access_token;
                 sesionRegistrarExpiracion(resp);
-                document.getElementById('login-screen').classList.add('hidden');
-                document.getElementById('main-content').style.display = 'block';
-                updateDriveStatus(true);
-                await obtenerConsecutivos();
-                await verificarOCrearSpreadsheet();
-                await cargarClavesAsesores();
-                await prestadoresCargarLista();  // CAMBIO #2: cargar lista de prestadores
-                await accCargarPopularidad();     // Popularidad de accesorios (para el modo contraído)
-                mostrarToast('✅ Conectado a Google Drive + Sheets');
-                await borradorRevisarAlEntrar();  // ¿quedó una remisión sin terminar en este celular?
-                colaAlEntrar();                   // sube lo que quedó pendiente (sin frenar la pantalla)
+                sesionRecordarCuenta();           // guarda el correo de la cuenta en el celular (sin frenar)
+                await sesionAlEntrar();
             };
-            if (gapi.client.getToken() === null) {
-                tokenClient.requestAccessToken({prompt: 'consent'});
-            } else {
-                tokenClient.requestAccessToken({prompt: ''});
-            }
+            const correo = otraCuenta === true ? '' : sesionCorreoRecordado();
+            if (correo) tokenClient.requestAccessToken({ prompt: '', login_hint: correo });
+            else tokenClient.requestAccessToken({ prompt: 'select_account' });
+        }
+
+        // Lo que se carga al entrar (antes estaba dentro de handleAuthClick). Una sola vez por apertura.
+        async function sesionAlEntrar() {
+            if (sesionDentro) { colaProcesar({ forzar: true }); return; }
+            sesionDentro = true;
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('main-content').style.display = 'block';
+            updateDriveStatus(true);
+            sesionPintarCuentaMenu();
+            await obtenerConsecutivos();
+            await verificarOCrearSpreadsheet();
+            await cargarClavesAsesores();
+            await prestadoresCargarLista();  // CAMBIO #2: cargar lista de prestadores
+            await accCargarPopularidad();     // Popularidad de accesorios (para el modo contraído)
+            mostrarToast('✅ Conectado a Google Drive + Sheets');
+            await borradorRevisarAlEntrar();  // ¿quedó una remisión sin terminar en este celular?
+            colaAlEntrar();                   // sube lo que quedó pendiente (sin frenar la pantalla)
         }
 
         // ============= SESIÓN DE GOOGLE (renovación del token) =============
@@ -3040,6 +3092,7 @@
         function sesionRegistrarExpiracion(resp) {
             const segundos = Number(resp && resp.expires_in) || 3600;
             sesionExpiraEn = Date.now() + segundos * 1000;
+            sesionGuardarToken((resp && resp.access_token) || accessToken, sesionExpiraEn);   // Fase 7
             sesionOcultarAviso();
         }
 
@@ -3074,11 +3127,231 @@
                 mostrarToast('✅ Sesión de Google renovada');
                 colaProcesar({ forzar: true });   // lo que falló por la sesión vencida se sube ya
             };
-            tokenClient.requestAccessToken({ prompt: '' });
+            // Fase 7: con la misma cuenta, la ventana de Google se cierra sola.
+            const opciones = { prompt: '' };
+            const correo = sesionCorreoRecordado();
+            if (correo) opciones.login_hint = correo;
+            tokenClient.requestAccessToken(opciones);
         }
 
         setInterval(sesionRevisar, 30000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) sesionRevisar(); });
+
+        // ============= INGRESO SIN FRICCIÓN (Fase 7, módulo sesion…) =============
+        // En este celular se recuerdan (localStorage, prefijo imax_):
+        //  - imax_sesion_token  → { token, expira }: el permiso de Google (~1 hora). Se borra al vencer.
+        //  - imax_sesion_correo → la cuenta, para pedir el permiso otra vez con un toque (login_hint).
+        // Al abrir la app, si al permiso le quedan más de 5 min (SESION_MIN_AUTO_MS) se comprueba con Google y se
+        // entra solo. Si no, "Continuar como …": un toque y la ventana de Google se cierra sola con la misma cuenta.
+        // "Cerrar sesión de Google" (menú) borra ambos y la copia de remisiones para buscar (imax_buscar) de este
+        // celular; NO borra la cola (imax_cola): lo que falta por subir se sube al volver a entrar.
+        const SESION_CLAVE_TOKEN = 'imax_sesion_token';
+        const SESION_CLAVE_CORREO = 'imax_sesion_correo';
+        const SESION_MIN_AUTO_MS = 5 * 60 * 1000;
+        let sesionAutoIntentado = false;   // el intento de entrar solo se hace una vez, al abrir
+        let sesionDentro = false;          // ya se cargó lo de la entrada (sesionAlEntrar)
+        let sesionCerrando = false;
+
+        function sesionLeerLS(clave) { try { return localStorage.getItem(clave); } catch (e) { return null; } }
+        function sesionEscribirLS(clave, valor) {
+            try { if (valor === null) localStorage.removeItem(clave); else localStorage.setItem(clave, valor); }
+            catch (e) { /* sin almacenamiento: solo no se recuerda */ }
+        }
+
+        function sesionCorreoRecordado() { return sesionLeerLS(SESION_CLAVE_CORREO) || ''; }
+
+        function sesionGuardarToken(token, expira) {
+            if (!token || !expira || sesionCerrando) return;
+            sesionEscribirLS(SESION_CLAVE_TOKEN, JSON.stringify({ token: String(token), expira: Number(expira) }));
+        }
+
+        // { token, expira } si sigue vigente; si venció o está dañado, lo borra y devuelve null.
+        function sesionTokenGuardado() {
+            try {
+                const g = JSON.parse(sesionLeerLS(SESION_CLAVE_TOKEN) || 'null');
+                if (g && g.token && Number(g.expira) > Date.now()) return { token: String(g.token), expira: Number(g.expira) };
+            } catch (e) { /* dato dañado */ }
+            sesionEscribirLS(SESION_CLAVE_TOKEN, null);
+            return null;
+        }
+
+        // Pregunta a Google de quién es el permiso (Drive → about). Lanza { status } si Google no lo acepta.
+        async function sesionConsultarCuenta(token) {
+            const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+                headers: { Authorization: 'Bearer ' + token }
+            });
+            if (!r.ok) { const e = new Error('Google respondió ' + r.status); e.status = r.status; throw e; }
+            const j = await r.json();
+            return (j && j.user && j.user.emailAddress) || '';
+        }
+
+        // Después de entrar con la ventana de Google: recuerda el correo de la cuenta (nunca frena nada).
+        async function sesionRecordarCuenta() {
+            try {
+                const correo = await sesionConsultarCuenta(accessToken);
+                if (correo && !sesionCerrando) sesionEscribirLS(SESION_CLAVE_CORREO, correo);
+                sesionPintarCuentaMenu();
+            } catch (e) { console.warn('No se pudo leer la cuenta de Google:', e); }
+        }
+
+        // Al abrir: si el permiso guardado sigue vigente (> 5 min) y Google lo acepta, entra sin tocar nada.
+        // Devuelve false si hay que pedir el toque (sin permiso, por vencer, Google no lo acepta o sin internet).
+        async function sesionEntrarSolo() {
+            const g = sesionTokenGuardado();
+            if (!g || g.expira - Date.now() <= SESION_MIN_AUTO_MS) return false;
+            const correo = sesionCorreoRecordado();
+            document.getElementById('google-signin-button').innerHTML = `
+                <div style="padding: 1rem; color: var(--gray-600);">⏳ Entrando${correo ? ' como ' + escHtml(correo) : ''}…</div>`;
+            try {
+                const cuenta = await sesionConsultarCuenta(g.token);
+                if (cuenta) sesionEscribirLS(SESION_CLAVE_CORREO, cuenta);
+            } catch (e) {
+                // 401 / 403: Google ya no acepta ese permiso → se olvida. Sin internet: se deja para el toque.
+                if (e && (e.status === 401 || e.status === 403)) sesionEscribirLS(SESION_CLAVE_TOKEN, null);
+                return false;
+            }
+            gapi.client.setToken({ access_token: g.token });
+            accessToken = g.token;
+            sesionExpiraEn = g.expira;
+            sesionOcultarAviso();
+            try { await sesionAlEntrar(); }
+            catch (e) { console.error('Error al cargar después de entrar:', e); }
+            return true;
+        }
+
+        function sesionPintarBotonLogin() {
+            const caja = document.getElementById('google-signin-button');
+            const correo = sesionCorreoRecordado();
+            caja.innerHTML = correo ? `
+                    <button class="btn btn-primary" onclick="handleAuthClick()" style="padding: 0.9rem 1.25rem; flex-direction: column; gap: 0.15rem;">
+                        <span>🔐 Continuar como</span><span class="sesion-correo">${escHtml(correo)}</span>
+                    </button>
+                    <div><button type="button" class="sesion-otra-cuenta" onclick="handleAuthClick(true)">Usar otra cuenta</button></div>` : `
+                    <button class="btn btn-primary" onclick="handleAuthClick()" style="padding: 1rem 2rem;">
+                        🔐 Continuar con Google
+                    </button>`;
+        }
+
+        function sesionPintarCuentaMenu() {
+            const el = document.getElementById('menu-cuenta');
+            if (!el) return;
+            const correo = sesionCorreoRecordado();
+            el.textContent = correo ? '👤 ' + correo : '';
+            el.style.display = correo ? 'block' : 'none';
+        }
+
+        // Menú → 🚪 Cerrar sesión de Google. Solo en ESTE celular: no revoca el permiso en Google (eso sacaría
+        // también a los demás celulares que usan la misma cuenta).
+        async function sesionCerrar() {
+            document.getElementById('dropdown-menu').classList.remove('show');
+            if (sesionCerrando) return;
+            let pendientes = 0;
+            try { pendientes = (await colaListar()).length; } catch (e) { /* sin cola */ }
+            const correo = sesionCorreoRecordado();
+            const html = `<div>Se borra de <b>este celular</b>:</div>
+                <ul class="sesion-lista">
+                    <li>el permiso de Google${correo ? ' de <b>' + escHtml(correo) + '</b>' : ''} y la cuenta recordada;</li>
+                    <li>la copia de las remisiones para buscar (se vuelve a bajar al entrar).</li>
+                </ul>
+                <div style="margin-top:0.5rem;">Los demás celulares siguen conectados. Para volver a entrar se toca "Continuar con Google" y se elige la cuenta.</div>
+                ${pendientes ? `<div class="anul-aviso">☁️ Hay ${pendientes} paso(s) guardados sin subir: NO se borran. Se suben solos cuando se vuelva a entrar en este celular.</div>` : ''}`;
+            const si = await valConfirmar('🚪 ¿Cerrar la sesión de Google?', html, 'Sí, cerrar sesión', 'Cancelar');
+            if (!si) return;
+            sesionCerrando = true;
+            try { resCerrarSesion(true); } catch (e) { /* nunca frena la salida */ }
+            try { if (window.gapi && gapi.client && gapi.client.setToken) gapi.client.setToken(null); } catch (e) { /* idem */ }
+            accessToken = null;
+            sesionExpiraEn = null;
+            sesionEscribirLS(SESION_CLAVE_TOKEN, null);
+            sesionEscribirLS(SESION_CLAVE_CORREO, null);
+            await sesionBorrarIndiceBuscar();
+            location.reload();   // limpia de la memoria claves, listas y lo que estaba en pantalla
+        }
+
+        // Borra el índice de Buscar Remisión (nombres, teléfonos e IMEI de clientes) de este celular.
+        async function sesionBorrarIndiceBuscar() {
+            try {
+                if (bsqSincronizando) await Promise.race([bsqSincronizando.catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+                bsqIndice = new Map();
+                bsqAnuladas = new Map();
+                bsqUltimaSync = 0;
+                const db = bsqDbPromesa ? await bsqDbPromesa : null;
+                if (db) db.close();
+                bsqDbPromesa = null;
+                bsqCargaPromesa = null;
+                if (!window.indexedDB) return;
+                await new Promise(resolve => {
+                    const req = indexedDB.deleteDatabase(BSQ_DB_NOMBRE);
+                    req.onsuccess = () => resolve();
+                    req.onerror = () => resolve();
+                    setTimeout(resolve, 2000);
+                });
+            } catch (e) { console.warn('No se pudo borrar la copia de remisiones:', e); }
+        }
+
+        // ============= APP INSTALABLE (Fase 7, prefijo pwa…) =============
+        // manifest.json + sw.js (SIN caché a propósito: cada apertura carga la versión publicada) + icons/.
+        // Botón 📲 Instalar app en el ingreso y en el menú: en Android usa el aviso del navegador
+        // (beforeinstallprompt); en iPhone muestra los pasos (Compartir → Añadir a pantalla de inicio).
+        // Se oculta si la app ya está instalada (se abrió desde el ícono).
+        let pwaAvisoInstalar = null;   // evento beforeinstallprompt guardado (solo se puede usar una vez)
+
+        function pwaEsInstalada() {
+            try {
+                return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+            } catch (e) { return false; }
+        }
+
+        function pwaEsIphone() {
+            const ua = navigator.userAgent || '';
+            return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        }
+
+        function pwaActualizarBotones() {
+            const mostrar = !pwaEsInstalada() && (!!pwaAvisoInstalar || pwaEsIphone());
+            ['pwa-btn-instalar-login', 'menu-instalar'].forEach(id => {
+                const b = document.getElementById(id);
+                if (b) b.style.display = mostrar ? '' : 'none';
+            });
+        }
+
+        async function pwaInstalar() {
+            document.getElementById('dropdown-menu').classList.remove('show');
+            if (pwaAvisoInstalar) {
+                const aviso = pwaAvisoInstalar;
+                pwaAvisoInstalar = null;
+                try {
+                    await aviso.prompt();
+                    const eleccion = await aviso.userChoice;
+                    if (eleccion && eleccion.outcome === 'accepted') mostrarToast(`📲 Instalando ${CONFIG_NEGOCIO.nombre}…`);
+                } catch (e) { console.warn('Aviso de instalar:', e); }
+                pwaActualizarBotones();
+                return;
+            }
+            if (pwaEsIphone()) { document.getElementById('pwa-ios-modal').classList.add('active'); return; }
+            mostrarToast('Abre el menú del navegador (⋮) y toca "Instalar app" o "Agregar a la pantalla principal".', 5000);
+        }
+
+        function pwaCerrarIos() { document.getElementById('pwa-ios-modal').classList.remove('active'); }
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();   // en vez de la barrita del navegador, el botón 📲 Instalar app
+            pwaAvisoInstalar = e;
+            pwaActualizarBotones();
+        });
+        window.addEventListener('appinstalled', () => {
+            pwaAvisoInstalar = null;
+            pwaActualizarBotones();
+            mostrarToast(`✅ ${CONFIG_NEGOCIO.nombre} quedó instalada en el celular`);
+        });
+
+        function pwaRegistrar() {
+            pwaActualizarBotones();
+            // Solo en la página publicada (https); en pruebas locales no se registra.
+            if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+            navigator.serviceWorker.register('sw.js', { scope: './' })
+                .catch(err => console.warn('No se pudo registrar sw.js:', err));
+        }
 
         function updateDriveStatus(connected) {
             const statusIcon = document.getElementById('status-icon');
@@ -11431,6 +11704,7 @@
         // ============= INICIALIZACIÓN =============
 
         window.addEventListener('load', () => {
+            try { pwaRegistrar(); } catch (e) { console.warn(e); }   // Fase 7: app instalable
             maybeEnableButtons();
             let retries = 0;
             const maxRetries = 10;
