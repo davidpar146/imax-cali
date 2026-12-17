@@ -291,6 +291,19 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   compatibilidad) solo cuando todos sus equipos lo están. `prestCargar` no lista equipos con `pagado: true`;
   lo pagado del resumen sale de `prestMontoPagado` (`pagos[]` o, en archivos viejos pagados, su `total_costo`:
   su `pago.monto` es el total de todo el lote, repetido en cada archivo).
+- **Prestadores e Ingresos — detalle fino (Fase 6)**: ambos leen su carpeta con `driveLeerJsonCarpeta(carpeta, texto)`
+  (listado paginado con `bsqListarArchivos`, sin el tope de 200 / 500 de antes; lee de a 8; nunca lanza por un archivo y
+  cuenta `fallidos`) y muestran `driveAvisoLectura` (caja `.drive-aviso-lectura`) si algo no se pudo leer; un 401 muestra
+  el aviso de sesión. Días por calendario en hora de Colombia con `fechaDiasEntre(desde, hasta)` (archivos viejos sin
+  fecha: su `createdTime`). Prestadores: `prestCargar` limpia la selección (una vieja podía apuntar a otro equipo), el
+  filtro conserva lo marcado (`prestReaplicarSeleccion`) y el "Pagado" (`prestResumenUltimo`), tarjetas plegables
+  (`.prestador-body:not(.open)`; abiertas si hay 1 o 2 prestadores), ≥15 días en `.prest-dias-alerta`. `prestConfirmarPago`
+  es el envoltorio con bloqueo (`prestPagando`) de `prestRegistrarPago`; si el monto difiere del costo de los equipos
+  pregunta con `valConfirmar`. La foto del comprobante va por la cola (paso `imagen`, carpeta `recibosCaja`) y el pago guarda
+  `soporte_archivo`; si no sube ya no marca "Pago no completado". Ingresos: `ingDiasParaCobro` / `ingFechaEsperada` /
+  `ingOrdenVenta` (VENCIDA, ⏰ Hoy, ⏰ Nd con ≤5 días; la tarjeta cuenta vencidas y "por vencer" igual que el detalle); si
+  al abrir la empresa faltó leer algún cobro (`ingLecturaIncompleta`), `ingAplicarPago` pregunta antes de repartir; la foto
+  va por la cola y cada abono guarda `soporte_archivo`.
 - **Ingresos — cobros parciales**: un cobro `parcial` sigue a la vista (`ingEstaAbierto`) hasta cobrar el saldo
   (`ingSaldo` = `monto_esperado` − lo recibido). Los pagos se suman en `abonos[]` (`ingAbonosDe`: en cobros viejos
   el `ingreso_registrado` parcial es el primer abono) con `monto_recibido`, `diferencia` y `plazo_dias`;
