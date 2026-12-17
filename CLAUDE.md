@@ -18,6 +18,8 @@ y hoy es un proyecto **independiente**. Toda la aplicación vive en **`index.htm
   Cada documento se guarda como JSON en su carpeta de Drive y se registra en un spreadsheet.
 - **Repositorio**: `davidpar146/imax-cali`. Se publica con GitHub Pages en
   **https://davidpar146.github.io/imax-cali/** (se actualiza solo al mergear a `main`).
+- **App instalable (Fase 7)**: además de `index.html` el repositorio tiene `manifest.json`, `sw.js` (service worker
+  **sin caché a propósito**) e `icons/` (192, 512, maskable, apple-touch, favicon; generados, sin logo oficial todavía).
 
 ---
 
@@ -65,6 +67,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
 | Resumen del día      | `res…`           | Cifras del día con clave + permiso `ver_resumen` / administrador |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
+| Ingreso / App instalable | `sesion…`, `pwa…` | Entrar sin pedir la cuenta, Cerrar sesión de Google, 📲 Instalar app |
 
 ### Convenciones de naming ya en uso
 - Selector de prestadores en Remisiones: `prest-chips-list`, `item-prestado-por`, `prestadoresLista` (lista compartida).
@@ -81,6 +84,24 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `sesionRevisar()` (cada 30 s y al volver a la pestaña) muestra el aviso `sesion-aviso` 5 min antes,
   y `sesionRenovar()` renueva con un clic sin recargar. `subirArchivoDrive`/`subirImagenDrive`
   muestran el aviso si Drive responde 401. Cualquier flujo nuevo que llame a Google debe tolerar esto.
+- **Ingreso sin fricción (Fase 7, `sesion…`)**: `sesionRegistrarExpiracion` guarda el permiso en `imax_sesion_token`
+  (`{token, expira}`) y `sesionRecordarCuenta` el correo en `imax_sesion_correo` (Drive `about`, sirve con el scope de
+  Drive). Al abrir, `maybeEnableButtons` llama una vez a `sesionEntrarSolo`: si al permiso le quedan más de 5 min
+  (`SESION_MIN_AUTO_MS`) lo comprueba con Drive `about` y entra solo (401/403 → lo olvida; sin internet → botón). Si no,
+  `sesionPintarBotonLogin` muestra "Continuar como <correo>" → `handleAuthClick()` pide el permiso con
+  `prompt: ''` + `login_hint` (la ventana se cierra sola); sin cuenta recordada o con "Usar otra cuenta"
+  (`handleAuthClick(true)`) usa `prompt: 'select_account'`. `sesionRenovar` también manda `login_hint`. Lo que se carga al
+  entrar está en `sesionAlEntrar` (una vez por apertura, `sesionDentro`). Menú → 🚪 `sesionCerrar`: pregunta
+  (`valConfirmar`, dice si hay pasos sin subir), borra `imax_sesion_token`, `imax_sesion_correo` y la base `imax_buscar`
+  (`sesionBorrarIndiceBuscar`) y recarga. **No** borra la cola (`imax_cola`) ni el borrador, y **no** revoca el permiso en
+  Google (eso sacaría a los demás celulares que usan la misma cuenta). El correo de la cuenta se ve en el menú (`menu-cuenta`).
+- **App instalable (Fase 7, `pwa…`)**: `<head>` con `manifest.json`, `theme-color`, `apple-touch-icon` y metas de iPhone.
+  `pwaRegistrar()` (en el `load`) registra `sw.js` solo en https (en pruebas locales no). `sw.js` solo atiende la apertura
+  de la página: la pide con `cache: 'no-cache'` (siempre la versión publicada) y sin internet muestra "Sin conexión";
+  Google, fotos y librerías pasan sin tocarse. **Nunca agregarle caché.** Botón 📲 Instalar app (`pwa-btn-instalar-login`
+  y `menu-instalar`, `pwaActualizarBotones`): Android con el aviso del navegador (`beforeinstallprompt` →
+  `pwaAvisoInstalar`), iPhone con los pasos en `pwa-ios-modal` (z-index 3100, encima del ingreso); oculto si ya está
+  instalada (`pwaEsInstalada`: `display-mode: standalone` o `navigator.standalone`).
 - **Cliente OAuth propio**: `GOOGLE_CLIENT_ID` pertenece al proyecto de Google Cloud **IMAX CALI**
   (ID `imax-cali`), ya no al heredado de Skadii. La app está en modo "Prueba": solo entran los
   correos agregados en Google Auth Platform → Público → Usuarios de prueba (máx. 100). Origen
