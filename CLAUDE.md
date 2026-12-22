@@ -19,7 +19,9 @@ y hoy es un proyecto **independiente**. Toda la aplicación vive en **`index.htm
 - **Repositorio**: `davidpar146/imax-cali`. Se publica con GitHub Pages en
   **https://davidpar146.github.io/imax-cali/** (se actualiza solo al mergear a `main`).
 - **App instalable (Fase 7)**: además de `index.html` el repositorio tiene `manifest.json`, `sw.js` (service worker
-  **sin caché a propósito**) e `icons/` (192, 512, maskable, apple-touch, favicon; generados, sin logo oficial todavía).
+  **sin caché a propósito**) e `icons/` (192, 512, maskable, apple-touch, favicon y `logo.png`, todos hechos del logo de
+  IMAX que mandó David el 22/12/2026; fondo azul claro `#90d5ff`). Si se cambian los íconos, subir el `?v=N` con que los
+  piden `manifest.json` y el `<head>` (hoy `?v=2`) para que los celulares tomen los nuevos.
 
 ---
 
@@ -107,7 +109,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   correos agregados en Google Auth Platform → Público → Usuarios de prueba (máx. 100). Origen
   autorizado: `https://davidpar146.github.io`.
 - **Configuración del negocio (`CONFIG_NEGOCIO`)**: objeto al inicio del script con TODO valor fijo del negocio:
-  nombre (`nombre`, `nombreCorto`), logo y teléfono del comprobante (vacíos hasta que David los defina), hojas
+  nombre (`nombre`, `nombreCorto`), logo (`icons/logo.png`: comprobante y pantalla de ingreso, `img.negocio-logo`) y
+  teléfono del comprobante (vacío hasta que David lo defina), hojas
   (`hojaRegistro`, `hojaInventario`), carpetas (`carpetas`), archivos (`archivos`), menú de pagos (`mediosPago`,
   lo arma `negocioLlenarMediosPago`), `pagosSoloFoto`, `financieras` (por medio: `empresa`, `plazoDias`, `recargo`,
   `recargoElegible`, `descontable`, `generaCobro`), `plazoCobroPorDefecto`, `prestadoresIniciales` y `accesorios`.

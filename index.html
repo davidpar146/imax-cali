@@ -7,8 +7,8 @@
     <!-- Fase 7: app instalable (manifest.json + sw.js sin caché + icons/) -->
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#2563eb">
-    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=2">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -255,6 +255,7 @@
         }
         .login-box h1 { margin-bottom: 1rem; color: var(--gray-800); }
         .login-box p { color: var(--gray-600); margin-bottom: 2rem; }
+        .sesion-logo-login { display: block; width: 104px; height: 104px; margin: 0 auto 0.75rem; }
 
         @media (max-width: 640px) {
             .form-row { grid-template-columns: 1fr; }
@@ -968,6 +969,7 @@
     <!-- Pantalla de Login -->
     <div id="login-screen" class="login-screen">
         <div class="login-box">
+            <img class="negocio-logo sesion-logo-login" alt="" style="display:none;">
             <h1>🔐 Sistema de Remisiones <span class="negocio-nombre"></span></h1>
             <p>Inicia sesión con Google Drive para comenzar</p>
             <div id="google-signin-button">
@@ -2825,7 +2827,7 @@
         const CONFIG_NEGOCIO = {
             nombre: 'IMAX CALI',            // nombre comercial (título, encabezados, comprobante)
             nombreCorto: 'IMAX',            // botones y avisos cortos (🏢 IMAX en Mantenimientos)
-            logo: '',                       // logo del comprobante (pendiente: lo define David)
+            logo: 'icons/logo.png',         // logo (comprobante y pantalla de ingreso); los íconos de la app salen de él
             telefono: '',                   // teléfono del comprobante (pendiente: lo define David)
             hojaRegistro: 'Remisiones IMAX CALI - Registro Automático',   // hoja de ventas (Sheets)
             hojaInventario: 'INVENTARIO-EQUIPOS-IMAX',                    // hoja del módulo Equipos
@@ -2919,6 +2921,11 @@
             document.title = `Sistema ${CONFIG_NEGOCIO.nombre}`;
             document.querySelectorAll('.negocio-nombre').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombre; });
             document.querySelectorAll('.negocio-corto').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombreCorto; });
+            // Logo (pantalla de ingreso): solo si está definido en CONFIG_NEGOCIO
+            document.querySelectorAll('img.negocio-logo').forEach(el => {
+                if (CONFIG_NEGOCIO.logo) { el.src = CONFIG_NEGOCIO.logo; el.style.display = ''; }
+                else { el.removeAttribute('src'); el.style.display = 'none'; }
+            });
         }
 
         // Arma el menú "Método de Pago" de Remisiones con CONFIG_NEGOCIO.mediosPago.
