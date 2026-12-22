@@ -256,6 +256,7 @@
         .login-box h1 { margin-bottom: 1rem; color: var(--gray-800); }
         .login-box p { color: var(--gray-600); margin-bottom: 2rem; }
         .sesion-logo-login { display: block; width: 104px; height: 104px; margin: 0 auto 0.75rem; }
+        .exito-logo { display: block; width: 88px; height: 88px; margin: 0 auto 1rem; }   /* en lugar del ✓ verde */
 
         @media (max-width: 640px) {
             .form-row { grid-template-columns: 1fr; }
@@ -882,7 +883,7 @@
         /* Fase 3: comprobante por WhatsApp en el modal de éxito de Remisiones (prefijo comp-) */
         #success-modal .success-content { max-height: calc(100vh - 2rem); max-height: calc(100dvh - 2rem); overflow-y: auto; }
         .comp-encabezado { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; margin-bottom: 0.75rem; }
-        .comp-logo { max-height: 56px; max-width: 180px; object-fit: contain; }
+        .comp-logo { max-height: 88px; max-width: 180px; object-fit: contain; }
         .comp-negocio { font-weight: 800; font-size: 1.1rem; letter-spacing: 0.03em; color: var(--gray-800); }
         .comp-tel { font-size: 0.875rem; color: var(--gray-600); }
         .comp-btn-whatsapp { width: 100%; margin-top: 1rem; background: #25D366; color: white; font-weight: 700; }
@@ -1397,7 +1398,7 @@
                 <div class="comp-negocio negocio-nombre">IMAX CALI</div>
                 <div id="comp-tel-negocio" class="comp-tel" style="display:none;"></div>
             </div>
-            <div class="success-icon">✓</div>
+            <div class="success-icon exito-check">✓</div>
             <h2 style="margin-bottom: 1rem;">¡Documento Guardado!</h2>
             <div style="background: var(--gray-50); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: left;">
                 <p style="margin-bottom: 0.5rem;">
@@ -1442,7 +1443,8 @@
     <!-- Modal de Éxito de Garantía / Cambio -->
     <div id="gar-success-modal" class="success-modal">
         <div class="success-content">
-            <div class="success-icon">✓</div>
+            <img class="negocio-logo exito-logo" alt="" style="display:none;">
+            <div class="success-icon exito-check">✓</div>
             <h2 style="margin-bottom: 1rem;">¡Garantía Guardada!</h2>
             <div style="background: var(--gray-50); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: left;">
                 <p style="margin-bottom: 0.5rem;">
@@ -2921,11 +2923,13 @@
             document.title = `Sistema ${CONFIG_NEGOCIO.nombre}`;
             document.querySelectorAll('.negocio-nombre').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombre; });
             document.querySelectorAll('.negocio-corto').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombreCorto; });
-            // Logo (pantalla de ingreso): solo si está definido en CONFIG_NEGOCIO
+            // Logo (pantalla de ingreso y ventanas de "guardado"): solo si está definido en CONFIG_NEGOCIO.
+            // En las ventanas de éxito reemplaza el círculo verde ✓ (.exito-check).
             document.querySelectorAll('img.negocio-logo').forEach(el => {
                 if (CONFIG_NEGOCIO.logo) { el.src = CONFIG_NEGOCIO.logo; el.style.display = ''; }
                 else { el.removeAttribute('src'); el.style.display = 'none'; }
             });
+            document.querySelectorAll('.exito-check').forEach(el => { el.style.display = CONFIG_NEGOCIO.logo ? 'none' : ''; });
         }
 
         // Arma el menú "Método de Pago" de Remisiones con CONFIG_NEGOCIO.mediosPago.
@@ -5867,6 +5871,9 @@
                 if (CONFIG_NEGOCIO.logo) { logo.src = CONFIG_NEGOCIO.logo; logo.style.display = ''; }
                 else { logo.removeAttribute('src'); logo.style.display = 'none'; }
             }
+            // Con logo, el logo de arriba (más grande) reemplaza el círculo verde ✓
+            const check = document.querySelector('#success-modal .exito-check');
+            if (check) check.style.display = CONFIG_NEGOCIO.logo ? 'none' : '';
             if (tel) {
                 tel.textContent = CONFIG_NEGOCIO.telefono ? `📞 ${CONFIG_NEGOCIO.telefono}` : '';
                 tel.style.display = CONFIG_NEGOCIO.telefono ? '' : 'none';
