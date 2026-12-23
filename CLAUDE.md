@@ -86,6 +86,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `sesionRevisar()` (cada 30 s y al volver a la pestaña) muestra el aviso `sesion-aviso` 5 min antes,
   y `sesionRenovar()` renueva con un clic sin recargar. `subirArchivoDrive`/`subirImagenDrive`
   muestran el aviso si Drive responde 401. Cualquier flujo nuevo que llame a Google debe tolerar esto.
+  Tanda B: el aviso es ámbar mientras está por vencer y rojo cuando venció (`sesionMostrarAviso(vencida)`), sigue fijo
+  arriba con z-index 3000. Sin internet el encabezado dice 📵 "Sin señal" (`updateDriveStatus` → clase `.sin-red`) y
+  `sesionPintarRed` (eventos `offline` / `online`) avisa una vez "Puedes seguir llenando" y "✅ Volvió la señal".
 - **Ingreso sin fricción (Fase 7, `sesion…`)**: `sesionRegistrarExpiracion` guarda el permiso en `imax_sesion_token`
   (`{token, expira}`) y `sesionRecordarCuenta` el correo en `imax_sesion_correo` (Drive `about`, sirve con el scope de
   Drive). Al abrir, `maybeEnableButtons` llama una vez a `sesionEntrarSolo`: si al permiso le quedan más de 5 min
@@ -160,6 +163,14 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   pendiente y "¡Gracias por su compra! 🙌". **Nunca** lleva costo, prestador, estado, notas ni NIT.
   `compTelefonoColombia` → `57` + celular de 10 dígitos que empieza por 3 (abre el chat directo); si no, `wa.me/?text=`
   para elegir el contacto (lo dice `comp-whatsapp-nota`).
+  Ventana de guardado (Tanda B): título "Remisión #0042 guardada" (`success-doc-number`), caja `.comp-exito-caja` con los
+  mismos ids de siempre (`success-fecha`, `-cliente`, `-nit`, `-telefono`, `-asesores`, `success-items`) y los totales
+  `success-total-venta`, `success-total` (pagado), `success-recargos-fila` y `success-saldo-fila` (saldo en rojo), que
+  pinta `compPintarExito(doc)` desde el JSON guardado (productos con `compDescripcion`: sin código interno; obsequio 🎁;
+  IMEI). **Nunca** costo, prestador, estado ni notas. WhatsApp, su nota y Aceptar van en `.comp-exito-acciones`
+  (`position: sticky` al pie: siempre a la vista aunque la venta sea larga). Se conservan el logo (64 px), el
+  `.exito-check` oculto y `success-cola`. Garantías muestra "Garantía #0008-02" (`gar-success-doc-number`; el archivo
+  sigue `Garantia-0008-02`).
 - **Buscar Remisión (Fase 4, `bsq…`)**: menú `menu-buscar` → `modulo-buscar`. Índice en IndexedDB **`imax_buscar`** (base
   propia, almacenes `remisiones` por `nombre` y `meta`; no se toca la versión de `imax_cola`). `bsqResumen` guarda cada
   `Remision-NNNN.json` con los mismos nombres de campo pero **sin costo, prestadoPor, estado ni notas de ítem**.
@@ -191,6 +202,16 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   hoja (`agregarAnulacionExcel`) → `eqRevertirAnulacion`. Los que tienen dinero y las retomas NO se tocan: se listan
   para revisar a mano en `anul-resultado-modal`. Prestadores (solo `pendiente`) e Ingresos (`ingEstaAbierto`) ignoran
   lo `anulado`. El permiso `anular_remisiones` todavía NO se exige (decisión pendiente de David): basta la clave.
+- **Remisión — que nada quede sin agregar (Tanda B, `remision…`)**: `guardarDocumento` llama `remisionSinAgregar()`
+  (ítem en edición sin actualizar, dispositivo escrito, accesorio elegido `accSeleccionado`, pago con medio elegido) y,
+  si hay algo, pregunta con `valConfirmar` "📝 Quedó algo sin agregar" (Guardar sin él / Revisar, que marca el campo);
+  nunca bloquea. Si no hay ítems o pagos pero hay uno escrito, dice "Todavía no está en la venta…". `agregarItem`
+  pregunta (y deja seguir) con precio $ 0, IMEI ya en la venta (otro ítem que no sea el que se edita) y prestado sin
+  costo. "Otro" medio pide "¿Cuál medio?" (`payment-reference`, va en `reference`; el comprobante dice "Otro (Nequi)").
+  Botón `payment-usar-saldo` ("Falta $X · usar", `remisionPintarUsarSaldo` / `remisionUsarSaldo`; no en Retoma ni en
+  ADDI con cupo completo; el monto nunca se llena solo). `btn-descartar-remision` → `remisionDescartar()`: pregunta en
+  rojo con el resumen y limpia con `limpiarTodo` (borra también el borrador); no hace nada mientras se guarda.
+  `limpiarTodo` limpia además los formularios de ítem y de pago (`limpiarFormularioItem` / `limpiarFormularioPago`).
 - **Borrador de remisión (`borrador…`)**: el formulario se guarda en IndexedDB (`imax_cola`, almacén `borradores`, id
   `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
   y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);
@@ -199,6 +220,16 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   Drive (`colaNumeroLibre`) antes de guardar (Bajas: bloqueo `invGuardando` + `inv-btn-enviar`); Garantías usa el
   siguiente sufijo libre (`garSiguienteSufijo`: -01, -02…, antes siempre -01) y se bloquea con `garGuardando`. Después
   de su JSON, fotos, `Prestado-` de garantía e inventario de garantía van por la cola.
+- **Mantenimientos / Garantías — qué falta (Tanda B)**: `mantGuardar` y `garSolicitarAutorizacion` (ahora async) marcan
+  campo por campo con `valMarcarCampo`, en el orden de la pantalla, y preguntan con `valConfirmarImei` por el IMEI. Firma:
+  se pregunta, no se exige (`mantFirmaConTrazo` / `garFirmaConTrazo`, en true al trazar y en false al limpiar; equipo de
+  IMAX no la pide). Mantenimiento con estado Entregado / No reparado al ingresar: pregunta "¿El equipo ya sale?" (marca
+  `mant-estado-grupo`); los 4 estados siguen en el ingreso (quitarlos es decisión de David).
+  Garantías — buscar la remisión (`garBuscarRemision`): revisa `fileResp.ok` (401 → aviso de sesión), lee a la vez si
+  hay `Remision-NNNN-ANULACION.json` (`garBuscarAnulacion`: remisiones y facturas; avisa, no bloquea) y toma solo ítems
+  que no son accesorio y tienen IMEI: uno → lo llena (`garLlenarEquipo`); varios → un botón por equipo
+  (`.gar-equipo-btn` con `data-idx` → `garElegirEquipo`), sin costo. Lo llenado por una búsqueda anterior se borra
+  (`garEquipoAutollenado`, que `garLimpiarFormulario` reinicia).
 - **Protecciones (Fase 2)** — reglas para TODO código nuevo:
   - Texto escrito por personas (cliente, descripción, notas, nombres, archivos de Drive) que se pinta con `innerHTML`
     pasa por `escHtml()` (`mantEsc` es un alias); un valor dentro de `onclick="fn(…)"` va con `jsArg()` (sin comillas
@@ -227,6 +258,12 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
     pregunta "Falta $X" / "Los pagos superan…". IMEI de ítems y retomas (`agregarItem` / `agregarPago`, ahora async):
     se guardan sin espacios y si no tienen 15 dígitos o no pasan Luhn (`valImeiProblema`) se pregunta y se deja seguir.
     El OCR (`extraerIMEI`) toma el IMEI principal y usa solo lo que va antes de "IMEI2" en cada línea.
+    Escáner y OCR (Tanda B): siempre dejan lo leído en el campo; `valMensajeLectura(texto, prefijo)` arma el aviso
+    (✅ si es un IMEI válido; si no, "⚠️ Leí «…»: no parece un IMEI… Si es el serial, está bien"). Nunca rechaza seriales.
+  - Teclados (Tanda B): montos con `inputmode="numeric" autocomplete="off"` (siguen `type="text"`: se formatean con
+    puntos). Teclado de números solo en los campos que dicen "IMEI" a secas (`retoma-imei`, `gar-entra-imei`,
+    `gar-sale-imei`); "IMEI / Serie" (`item-imei`, `mant-equipo-imei`, `inv-imei`), NIT, cédula y teléfono **no**
+    (puede haber letras; decisión de David). Nombres y series sin autocorrector. Enter en `gar-remision-numero` busca.
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
   comprobante (sin referencia). Recargos: ADDI 17% fijo; Banco de Bogotá 6% fijo; Datáfono 5% o 6% que elige el asesor
@@ -297,6 +334,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   reintentarlo si falla). Si la hoja de inventario no existe, no hacen nada. En el formulario de ítem,
   `eqRemisionImeiCambio()` muestra el aviso `eq-rem-imei-info` (equipo, estado, precio de lista; sin costo) y
   autocompleta la descripción vacía si está Disponible; el escáner/OCR disparan el evento `input` para lo mismo.
+  Si está Disponible y no se ha elegido estado (ni se edita un ítem), marca 🏢 Propio (Tanda B). El precio de lista sale
+  solo como "(referencia)": nunca se pone en `item-valor` (precio automático: decisión de David).
   Movimientos guarda como usuario al asesor de la remisión.
 - **Equipos ← Mantenimientos y Garantías (Fase 3)**: todo pasa por `eqActualizarInventario()` (lee la hoja,
   escribe en RAW, nunca lanza error: solo avisa). `eqRegistrarDesdeMantenimiento()` solo actúa con
@@ -426,7 +465,8 @@ Antes de declarar terminado cualquier ajuste a `index.html`, verificar:
 - Toast (`mostrarToast(mensaje, ms)`, misma firma): oculto con `visibility` y `pointer-events: none` (antes asomaba una
   franja negra), z-index 2400 (encima de las ventanas de éxito y modales, debajo de `val-confirm-modal` 2500, del aviso
   de sesión y del ingreso), un solo temporizador (`toastTimer`: el aviso nuevo no se apaga con el del anterior) y borde
-  de color por el primer emoji (`toastTipo`: ✅ verde, ❌ rojo, ⚠️ ⏳ 🔐 📵 ámbar).
+  de color por el primer emoji (`toastTipo`: ✅ verde, ❌ rojo, ⚠️ ⏳ 🔐 📵 ámbar). Con una ventana `.success-modal`
+  abierta sale arriba (`body:has(.success-modal.show) .toast`), para no tapar WhatsApp / Aceptar.
 - Textos que ve el asesor: sin "Drive + Sheets", nombres de archivos ni de permisos (`registrar_gastos`, `ver_resumen`);
   botones "💾 Guardar remisión / mantenimiento / gasto"; la fecha de la remisión es corta y en hora de Colombia
   (`actualizarFecha`, por partes, cada 30 s; solo se muestra). "Administradora" (Bajas) sigue igual hasta que David decida.

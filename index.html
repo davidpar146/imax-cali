@@ -64,6 +64,7 @@
             font-size: 0.875rem;
         }
         .drive-status.connected { background: rgba(34, 197, 94, 0.3); }
+        .drive-status.sin-red { background: #b45309; }   /* Tanda B: 📵 Sin señal */
 
         .menu-gestion { position: absolute; bottom: 1rem; right: 1rem; }
         .btn-menu {
@@ -1032,6 +1033,59 @@
         /* En los chips y pestañas (algunos son div) se sube el relleno: así el texto queda centrado. */
         .prest-chip, .acc-tab { padding-top: 0.6rem; padding-bottom: 0.6rem; }
         .rec-btn { padding-top: 0.65rem; padding-bottom: 0.65rem; }
+
+        /* ===== Tanda B (asesores) ===== */
+        /* Remisiones: "Falta $X · usar" junto al monto y "Descartar esta venta" debajo de Guardar */
+        .payment-usar-saldo {
+            margin-top: 0.5rem; padding: 0.55rem 0.9rem; min-height: 40px; border-radius: 8px; cursor: pointer;
+            border: 2px solid var(--primary); background: #eff6ff; color: var(--primary-dark); font-weight: 700; font-size: 0.9rem;
+        }
+        .payment-usar-saldo:active { background: #dbeafe; }
+        .remision-btn-descartar {
+            margin-top: 0.75rem; padding: 0.7rem; font-size: 0.95rem;
+            background: white; color: var(--danger); border: 2px solid #fecaca;
+        }
+        .remision-btn-descartar:active { background: #fef2f2; }
+        /* Ventana "Remisión #N guardada" (compPintarExito): la venta completa y las acciones fijas al pie */
+        #success-modal .comp-logo { max-height: 64px; }
+        .comp-exito-titulo { font-size: 1.3rem; margin-bottom: 0.75rem; color: var(--gray-800); }
+        .comp-exito-caja { background: var(--gray-50); padding: 0.85rem 1rem; border-radius: 8px; margin-bottom: 0.75rem; text-align: left; font-size: 0.9rem; color: var(--gray-700); }
+        .comp-exito-fila { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.15rem 0; }
+        .comp-exito-fila > span:first-child { color: var(--gray-500); flex-shrink: 0; }
+        .comp-exito-fila > :last-child { text-align: right; overflow-wrap: anywhere; }
+        .comp-exito-sub { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--gray-200); font-weight: 700; color: var(--gray-800); }
+        .comp-exito-items { list-style: none; margin: 0.35rem 0 0; padding: 0; }
+        .comp-exito-items li { padding: 0.3rem 0; border-bottom: 1px dashed var(--gray-200); }
+        .comp-exito-items li:last-child { border-bottom: none; }
+        .comp-exito-item { display: flex; justify-content: space-between; gap: 0.75rem; }
+        .comp-exito-item > strong { white-space: nowrap; color: var(--gray-800); }
+        .comp-exito-imei { font-size: 0.78rem; color: var(--gray-500); }
+        .comp-exito-totales { margin-top: 0.5rem; padding-top: 0.5rem; border-top: 2px solid var(--primary); }
+        .comp-exito-totales .comp-exito-fila > strong { color: var(--gray-800); }
+        .comp-exito-totales .comp-exito-pagado { color: var(--success) !important; }
+        .comp-exito-recargos { font-size: 0.82rem; }
+        .comp-exito-saldo > span, .comp-exito-saldo > strong { color: var(--danger) !important; font-weight: 700; }
+        #success-modal .success-content { padding-bottom: 0; }
+        /* Con una ventana de "guardado" abierta, el aviso sale arriba: abajo tapaba WhatsApp / Aceptar.
+           Si el navegador no conoce :has, el aviso sigue abajo como antes. */
+        body:has(.success-modal.show) .toast { top: 1rem; bottom: auto; transform: translateY(calc(-100% - 3rem)); }
+        body:has(.success-modal.show) .toast.show { transform: none; }
+        .comp-exito-acciones {
+            position: sticky; bottom: 0; background: white;
+            margin: 0.5rem -2rem 0; padding: 0.5rem 2rem 1.25rem;
+            box-shadow: 0 -10px 12px -10px rgba(0, 0, 0, 0.18);
+        }
+        .comp-exito-acciones .comp-btn-whatsapp { margin-top: 0.25rem; }
+        /* Garantías: un botón por equipo de la remisión y aviso si está anulada */
+        .gar-equipos-titulo { margin-top: 0.75rem; font-size: 0.85rem; font-weight: 700; color: var(--gray-700); }
+        .gar-equipo-btn {
+            display: block; width: 100%; text-align: left; margin-top: 0.5rem; padding: 0.65rem 0.85rem; min-height: 44px;
+            border: 2px solid var(--gray-200); border-radius: 10px; background: white; color: var(--gray-800);
+            font-size: 0.92rem; font-weight: 600; cursor: pointer;
+        }
+        .gar-equipo-btn small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--gray-500); margin-top: 0.15rem; }
+        .gar-equipo-btn.active { border-color: var(--primary); background: #eff6ff; }
+        .gar-aviso-anulada { margin-top: 0.6rem; padding: 0.65rem 0.85rem; border-radius: 8px; background: #fee2e2; color: #991b1b; border: 2px solid #fca5a5; font-size: 0.85rem; }
     </style>
 </head>
 <body>
@@ -1153,15 +1207,15 @@
             <div class="card-title">👤 Datos del Cliente</div>
             <div class="form-group">
                 <label>Nombre del Cliente *</label>
-                <input type="text" id="cliente" placeholder="Nombre completo">
+                <input type="text" id="cliente" placeholder="Nombre completo" autocorrect="off" spellcheck="false" autocapitalize="words">
             </div>
             <div class="form-group">
                 <label>NIT/CC *</label>
-                <input type="text" id="nit" placeholder="1113163022">
+                <input type="text" id="nit" placeholder="1113163022" autocomplete="off" autocorrect="off" spellcheck="false">
             </div>
             <div class="form-group">
                 <label>Teléfono *</label>
-                <input type="tel" id="telefono" placeholder="311 2132052">
+                <input type="tel" id="telefono" placeholder="311 2132052" autocomplete="off">
             </div>
             <div class="form-group">
                 <label>Dirección</label>
@@ -1187,7 +1241,7 @@
             <div class="form-group">
                 <label>IMEI / Serie *</label>
                 <div class="input-with-button">
-                    <input type="text" id="item-imei" placeholder="15 dígitos o serie" oninput="eqRemisionImeiCambio()">
+                    <input type="text" id="item-imei" placeholder="15 dígitos o serie" oninput="eqRemisionImeiCambio()" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
                     <button onclick="escanearCodigo()">📷</button>
                 </div>
                 <!-- Aviso del inventario de equipos (qué equipo es y si está disponible) -->
@@ -1195,7 +1249,7 @@
             </div>
             <div class="form-group">
                 <label>Precio Unitario *</label>
-                <input type="text" id="item-valor" placeholder="0" oninput="formatearInput(this)">
+                <input type="text" id="item-valor" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
             </div>
             <div class="form-group">
                 <label>Estado del Equipo *</label>
@@ -1218,7 +1272,7 @@
                         onclick="prestadoresVerMas()" style="display:none;">▼ Ver más (5)</button>
                 <div id="prest-otro-input-box" class="prest-otro-input-box" style="display:none;">
                     <div class="label">👤 Agregar nuevo prestador</div>
-                    <input type="text" id="prest-otro-input" placeholder="Nombre del prestador..."
+                    <input type="text" id="prest-otro-input" placeholder="Nombre del prestador..." autocorrect="off" spellcheck="false" autocapitalize="characters"
                            oninput="prestadoresValidarNuevo()" autocomplete="off">
                     <div id="prest-duplicado-warning"></div>
                     <div class="prest-otro-buttons">
@@ -1284,7 +1338,9 @@
             <!-- En Retoma se oculta: el monto sale del valor del equipo recibido (retoma-valor × cantidad) -->
             <div class="form-group" id="payment-amount-group">
                 <label>Monto *</label>
-                <input type="text" id="payment-amount" placeholder="0" oninput="formatearInput(this); recActualizarMonto()">
+                <input type="text" id="payment-amount" placeholder="0" oninput="formatearInput(this); recActualizarMonto()" inputmode="numeric" autocomplete="off">
+                <!-- Tanda B: pone el saldo con un toque (remisionPintarUsarSaldo / remisionUsarSaldo); nunca se llena solo -->
+                <button type="button" id="payment-usar-saldo" class="payment-usar-saldo" style="display:none;" onclick="remisionUsarSaldo()"></button>
             </div>
             <div id="recargo-section" class="rec-section" style="display: none;"></div>
             <div class="form-group" id="payment-reference-group" style="display: none;">
@@ -1333,7 +1389,7 @@
                     </div>
                     <div class="form-group">
                         <label>Valor del equipo *</label>
-                        <input type="text" id="retoma-valor" placeholder="0" oninput="formatearInput(this)">
+                        <input type="text" id="retoma-valor" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                     </div>
                 </div>
                 <div style="font-size:0.78rem; color:var(--gray-600); margin:-0.5rem 0 1rem;">
@@ -1342,7 +1398,7 @@
                 <div class="form-group">
                     <label>IMEI *</label>
                     <div class="input-with-button">
-                        <input type="text" id="retoma-imei" placeholder="15 dígitos">
+                        <input type="text" id="retoma-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
                         <button onclick="escanearCodigoRetoma()">📷</button>
                     </div>
                 </div>
@@ -1388,6 +1444,9 @@
 
         <button class="btn btn-success" id="btn-guardar-remision" onclick="guardarDocumento()">
             💾 Guardar remisión
+        </button>
+        <button type="button" class="btn remision-btn-descartar" id="btn-descartar-remision" onclick="remisionDescartar()">
+            🗑️ Descartar esta venta
         </button>
     </div>
 
@@ -1474,33 +1533,21 @@
                 <div id="comp-tel-negocio" class="comp-tel" style="display:none;"></div>
             </div>
             <div class="success-icon exito-check">✓</div>
-            <h2 style="margin-bottom: 1rem;">¡Documento Guardado!</h2>
-            <div style="background: var(--gray-50); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: left;">
-                <p style="margin-bottom: 0.5rem;">
-                    <strong style="color: var(--primary);">Remisión #<span id="success-doc-number">0001</span></strong>
-                </p>
-                <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
-                    <strong>📅 Fecha:</strong> <span id="success-fecha">-</span>
-                </p>
-                <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
-                    <strong>Cliente:</strong> <span id="success-cliente">-</span>
-                </p>
-                <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
-                    <strong>NIT/CC:</strong> <span id="success-nit">-</span>
-                </p>
-                <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
-                    <strong>Teléfono:</strong> <span id="success-telefono">-</span>
-                </p>
-                <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
-                    <strong>Asesor(es):</strong> <span id="success-asesores">-</span>
-                </p>
-                <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--gray-200);">
-                    <strong style="color: var(--gray-800);">Items:</strong>
-                    <ul id="success-items" style="margin: 0.5rem 0 0 1.5rem; padding: 0; list-style: disc;"></ul>
-                </div>
-                <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 2px solid var(--primary);">
-                    <strong style="color: var(--gray-800);">Total Pagado:</strong>
-                    <span id="success-total" style="font-size: 1.25rem; font-weight: 700; color: var(--success); margin-left: 0.5rem;">$0</span>
+            <!-- Tanda B: la venta completa (compPintarExito). Nunca costo, prestador, estado ni notas. -->
+            <h2 class="comp-exito-titulo">Remisión #<span id="success-doc-number">0001</span> guardada</h2>
+            <div class="comp-exito-caja">
+                <div class="comp-exito-fila"><span>📅 Fecha</span><span id="success-fecha">-</span></div>
+                <div class="comp-exito-fila"><span>👤 Cliente</span><span id="success-cliente">-</span></div>
+                <div class="comp-exito-fila"><span>NIT/CC</span><span id="success-nit">-</span></div>
+                <div class="comp-exito-fila"><span>Teléfono</span><span id="success-telefono">-</span></div>
+                <div class="comp-exito-fila"><span>Asesor(es)</span><span id="success-asesores">-</span></div>
+                <div class="comp-exito-sub">Productos</div>
+                <ul id="success-items" class="comp-exito-items"></ul>
+                <div class="comp-exito-totales">
+                    <div class="comp-exito-fila"><span>Total de la venta</span><strong id="success-total-venta">$0</strong></div>
+                    <div class="comp-exito-fila"><span>Total pagado</span><strong id="success-total" class="comp-exito-pagado">$0</strong></div>
+                    <div class="comp-exito-fila comp-exito-recargos" id="success-recargos-fila" style="display:none;"><span>Recargos (aparte de la venta)</span><span id="success-recargos">$0</span></div>
+                    <div class="comp-exito-fila comp-exito-saldo" id="success-saldo-fila" style="display:none;"><span>⏳ Saldo pendiente</span><strong id="success-saldo">$0</strong></div>
                 </div>
             </div>
             <!-- Caja azul: pasos que quedaron en la cola del celular (colaPintarCaja) -->
@@ -1508,10 +1555,12 @@
             <p id="success-drive-texto" style="font-size: 0.875rem; color: var(--gray-500);">
                 ✅ Datos guardados en Google Drive
             </p>
-            <!-- Fase 3: comprobante por WhatsApp (compEnviarWhatsApp) -->
-            <button id="comp-btn-whatsapp" class="btn comp-btn-whatsapp" onclick="compEnviarWhatsApp()">📲 Enviar comprobante por WhatsApp</button>
-            <div id="comp-whatsapp-nota" class="comp-nota"></div>
-            <button class="btn btn-primary" onclick="cerrarExito()" style="margin-top: 1rem;">Aceptar</button>
+            <!-- Fase 3: comprobante por WhatsApp (compEnviarWhatsApp). Tanda B: fijo al pie con Aceptar. -->
+            <div class="comp-exito-acciones">
+                <button id="comp-btn-whatsapp" class="btn comp-btn-whatsapp" onclick="compEnviarWhatsApp()">📲 Enviar comprobante por WhatsApp</button>
+                <div id="comp-whatsapp-nota" class="comp-nota"></div>
+                <button class="btn btn-primary" onclick="cerrarExito()" style="margin-top: 0.75rem;">Aceptar</button>
+            </div>
         </div>
     </div>
 
@@ -1523,7 +1572,7 @@
             <h2 style="margin-bottom: 1rem;">¡Garantía Guardada!</h2>
             <div style="background: var(--gray-50); padding: 1rem; border-radius: 8px; margin-bottom: 1rem; text-align: left;">
                 <p style="margin-bottom: 0.5rem;">
-                    <strong style="color: var(--primary);"><span id="gar-success-doc-number">Garantia-0001-01</span></strong>
+                    <strong style="color: var(--primary);"><span id="gar-success-doc-number">Garantía #0001-01</span></strong>
                 </p>
                 <p style="margin-bottom: 0.5rem; color: var(--gray-700);">
                     <strong>📅 Fecha:</strong> <span id="gar-success-fecha">-</span>
@@ -1593,16 +1642,16 @@
                 <div class="card-title">👤 Datos del Cliente</div>
                 <div class="form-group">
                     <label>Nombre *</label>
-                    <input type="text" id="mant-cliente-nombre" placeholder="Nombre completo">
+                    <input type="text" id="mant-cliente-nombre" placeholder="Nombre completo" autocorrect="off" spellcheck="false" autocapitalize="words">
                 </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label>Teléfono *</label>
-                        <input type="tel" id="mant-cliente-telefono" placeholder="311 2132052">
+                        <input type="tel" id="mant-cliente-telefono" placeholder="311 2132052" autocomplete="off">
                     </div>
                     <div class="form-group">
                         <label>Identificación</label>
-                        <input type="text" id="mant-cliente-id" placeholder="CC / NIT">
+                        <input type="text" id="mant-cliente-id" placeholder="CC / NIT" autocomplete="off" autocorrect="off" spellcheck="false">
                     </div>
                 </div>
             </div>
@@ -1616,7 +1665,7 @@
                 <div class="form-group">
                     <label>IMEI / Serie *</label>
                     <div class="input-with-button">
-                        <input type="text" id="mant-equipo-imei" placeholder="15 dígitos o serie">
+                        <input type="text" id="mant-equipo-imei" placeholder="15 dígitos o serie" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
                         <button onclick="mantEscanearIMEI()">📷</button>
                     </div>
                 </div>
@@ -1705,11 +1754,11 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label>Costo Estimado</label>
-                        <input type="text" id="mant-costo-estimado" placeholder="0" oninput="formatearInput(this)">
+                        <input type="text" id="mant-costo-estimado" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                     </div>
                     <div class="form-group">
                         <label>Anticipo Recibido</label>
-                        <input type="text" id="mant-anticipo" placeholder="0" oninput="formatearInput(this)">
+                        <input type="text" id="mant-anticipo" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                     </div>
                 </div>
                 <div class="form-group">
@@ -1720,7 +1769,7 @@
 
             <div class="card">
                 <div class="card-title">📊 Estado del Mantenimiento</div>
-                <div class="estado-mant-group">
+                <div class="estado-mant-group" id="mant-estado-grupo">
                     <button class="estado-mant-btn active" data-estado="recibido" onclick="mantSetEstado(this)">📥 Recibido</button>
                     <button class="estado-mant-btn" data-estado="en_proceso" onclick="mantSetEstado(this)">⚙️ En Proceso</button>
                     <button class="estado-mant-btn" data-estado="entregado" onclick="mantSetEstado(this)">✅ Entregado</button>
@@ -1729,7 +1778,7 @@
             </div>
 
             <div class="card">
-                <div class="card-title">👤 Asesor Responsable</div>
+                <div class="card-title">👤 Asesor Responsable *</div>
                 <div class="form-group">
                     <div id="mant-asesor-chips" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.25rem;"></div>
                 </div>
@@ -1806,7 +1855,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label>Precio Final del Servicio</label>
-                        <input type="text" id="mant-novedad-precio-final" placeholder="0" oninput="formatearInput(this); mantCalcularSaldo()">
+                        <input type="text" id="mant-novedad-precio-final" placeholder="0" oninput="formatearInput(this); mantCalcularSaldo()" inputmode="numeric" autocomplete="off">
                     </div>
                     <div class="form-group">
                         <label>Anticipo ya recibido</label>
@@ -1862,7 +1911,7 @@
             <div class="form-group">
                 <label>Número de Remisión *</label>
                 <div class="input-with-button">
-                    <input type="number" id="gar-remision-numero" placeholder="42" min="1">
+                    <input type="number" id="gar-remision-numero" placeholder="42" min="1" inputmode="numeric" enterkeyhint="search" onkeydown="if (event.key === 'Enter') { event.preventDefault(); garBuscarRemision(); }">
                     <button onclick="garBuscarRemision()">🔍</button>
                 </div>
             </div>
@@ -1894,13 +1943,13 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-entra-imei" placeholder="15 dígitos">
+                    <input type="text" id="gar-entra-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
                     <button onclick="garEscanearIMEI('entra')">📷</button>
                 </div>
             </div>
             <div class="form-group">
                 <label>Precio Original de Venta</label>
-                <input type="text" id="gar-entra-precio" placeholder="0" oninput="formatearInput(this); garCalcularDiferencia()">
+                <input type="text" id="gar-entra-precio" placeholder="0" oninput="formatearInput(this); garCalcularDiferencia()" inputmode="numeric" autocomplete="off">
             </div>
 
             <div style="margin-top:0.75rem;">
@@ -1992,13 +2041,13 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-sale-imei" placeholder="15 dígitos">
+                    <input type="text" id="gar-sale-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
                     <button onclick="garEscanearIMEI('sale')">📷</button>
                 </div>
             </div>
             <div class="form-group">
                 <label>Precio del Equipo Nuevo</label>
-                <input type="text" id="gar-sale-precio" placeholder="0" oninput="formatearInput(this); garCalcularDiferencia()">
+                <input type="text" id="gar-sale-precio" placeholder="0" oninput="formatearInput(this); garCalcularDiferencia()" inputmode="numeric" autocomplete="off">
             </div>
 
             <!-- Estado del equipo que sale: propio o prestado (misma línea que en Remisiones) -->
@@ -2186,7 +2235,7 @@
             </div>
             <div class="form-group">
                 <label>Monto a Pagar *</label>
-                <input type="text" id="prest-pago-monto" placeholder="0" oninput="formatearInput(this)">
+                <input type="text" id="prest-pago-monto" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
             </div>
             <div class="form-group">
                 <label>Referencia / Comprobante</label>
@@ -2271,7 +2320,7 @@
                 <div style="font-weight:600; font-size:0.85rem; margin-bottom:0.6rem;">💰 Registrar Pago Recibido</div>
                 <div class="form-group" style="margin-bottom:0.6rem;">
                     <label style="font-size:0.82rem;">Monto recibido *</label>
-                    <input type="text" id="ing-pago-monto" placeholder="0" oninput="formatearInput(this); ingSimularAplicacion()" style="padding:0.6rem; border:2px solid var(--gray-200); border-radius:8px; width:100%; font-size:0.95rem;">
+                    <input type="text" id="ing-pago-monto" placeholder="0" oninput="formatearInput(this); ingSimularAplicacion()" style="padding:0.6rem; border:2px solid var(--gray-200); border-radius:8px; width:100%; font-size:0.95rem;" inputmode="numeric" autocomplete="off">
                 </div>
                 <div id="ing-simulacion-display" style="margin-bottom:0.6rem;"></div>
                 <div class="form-row" style="margin-bottom:0.6rem;">
@@ -2370,7 +2419,7 @@
                 </div>
                 <div class="form-group">
                     <label>Monto *</label>
-                    <input type="text" id="gas-monto" placeholder="0" oninput="formatearInput(this)">
+                    <input type="text" id="gas-monto" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                 </div>
                 <div class="form-row">
                     <div class="form-group">
@@ -2458,13 +2507,13 @@
                         </div>
                         <div class="form-group">
                             <label>Valor unitario</label>
-                            <input type="text" id="inv-valor" placeholder="0" oninput="formatearInput(this)">
+                            <input type="text" id="inv-valor" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                         </div>
                     </div>
                     <div class="form-group">
                         <label>IMEI / Referencia <span style="font-size:0.75rem; color:var(--gray-500);">(Opcional)</span></label>
                         <div class="input-with-button">
-                            <input type="text" id="inv-imei" placeholder="IMEI o código de referencia">
+                            <input type="text" id="inv-imei" placeholder="IMEI o código de referencia" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
                             <button onclick="invEscanearIMEI()" style="background:var(--primary);">📷</button>
                         </div>
                     </div>
@@ -2705,13 +2754,13 @@
                 </div>
                 <div class="form-group">
                     <label>Costo</label>
-                    <input type="text" id="eq-f-costo" placeholder="0" oninput="formatearInput(this)">
+                    <input type="text" id="eq-f-costo" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                 </div>
             </div>
             <div class="form-row">
                 <div class="form-group">
                     <label>Costo de mantenimiento</label>
-                    <input type="text" id="eq-f-costomant" placeholder="0" oninput="formatearInput(this)">
+                    <input type="text" id="eq-f-costomant" placeholder="0" oninput="formatearInput(this)" inputmode="numeric" autocomplete="off">
                 </div>
                 <div class="form-group">
                     <label>Notas</label>
@@ -3275,6 +3324,11 @@
             document.getElementById('sesion-aviso-texto').textContent = vencida
                 ? '🔐 Tu sesión de Google venció. Renuévala antes de guardar (no se pierde lo que estás llenando).'
                 : `⏳ Tu sesión de Google vence en ${minutos} min. Renuévala para evitar errores al guardar.`;
+            // Tanda B: ámbar si está por vencer, rojo si ya venció (sigue fija arriba, encima de las ventanas).
+            const fondo = vencida ? 'var(--danger)' : '#b45309';
+            aviso.style.background = fondo;
+            const btn = aviso.querySelector('button');
+            if (btn) btn.style.color = fondo;
             aviso.style.display = 'block';
         }
 
@@ -3523,7 +3577,13 @@
             const statusIcon = document.getElementById('status-icon');
             const statusText = document.getElementById('status-text');
             const driveStatus = document.getElementById('drive-status');
-            if (connected) {
+            // Tanda B: sin internet dice "Sin señal" (antes seguía en "Conectado"). Lo repintan los eventos offline / online.
+            driveStatus.classList.remove('sin-red');
+            if (navigator.onLine === false) {
+                statusIcon.textContent = '📵'; statusText.textContent = 'Sin señal';
+                driveStatus.classList.remove('connected');
+                driveStatus.classList.add('sin-red');
+            } else if (connected) {
                 statusIcon.textContent = '🟢'; statusText.textContent = 'Conectado';
                 driveStatus.classList.add('connected');
             } else {
@@ -4080,6 +4140,17 @@
 
         setInterval(() => colaProcesar(), 2 * 60 * 1000);
         window.addEventListener('online', () => colaProcesar({ forzar: true }));
+        // Tanda B: el encabezado dice si hay señal; al perderla se avisa una vez (llenar se puede, guardar no).
+        let sesionSinRed = false;
+        function sesionPintarRed() {
+            updateDriveStatus(!!accessToken);
+            const sinRed = navigator.onLine === false;
+            if (sinRed && !sesionSinRed) mostrarToast('📵 Sin señal. Puedes seguir llenando; para guardar se necesita internet.', 6000);
+            else if (!sinRed && sesionSinRed && accessToken) mostrarToast('✅ Volvió la señal');
+            sesionSinRed = sinRed;
+        }
+        window.addEventListener('offline', sesionPintarRed);
+        window.addEventListener('online', sesionPintarRed);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) colaProcesar(); });
 
         // Tanda A: fecha corta en hora de Colombia ("23 dic 2026, 4:13 p. m."); antes se cortaba y corrían los segundos.
@@ -4405,7 +4476,7 @@
                     const campo = document.getElementById(scanTargetField);
                     if (campo) { campo.value = decodedText; campo.dispatchEvent(new Event('input')); }
                     cerrarEscaner();
-                    mostrarToast('✅ Código escaneado');
+                    mostrarToast(...valMensajeLectura(decodedText, '✅ Código escaneado: '));   // Tanda B: avisa, no rechaza
                 },
                 () => {}
             ).catch(() => {
@@ -4461,7 +4532,7 @@
                 }
                 const campo = document.getElementById(scanTargetField);
                 if (campo) { campo.value = imei; campo.dispatchEvent(new Event('input')); }
-                mostrarToast('✅ IMEI detectado: ' + imei);
+                mostrarToast(...valMensajeLectura(imei, '✅ IMEI detectado: '));
 
             } catch (err) {
                 console.error('Error en OCR:', err);
@@ -4600,6 +4671,16 @@
             if (limpio.length !== 15) return `tiene ${limpio.length} dígitos (un IMEI tiene 15)`;
             if (!validarLuhn(limpio)) return 'no pasa la prueba del dígito verificador: puede haber un número mal digitado';
             return null;
+        }
+
+        // Tanda B: mensaje para lo que leyó el escáner o el OCR → [texto, ms] para mostrarToast. Nunca se rechaza la
+        // lectura (los campos "IMEI / Serie" también reciben seriales con letras): si no parece un IMEI, solo se avisa.
+        function valMensajeLectura(texto, prefijoBien = '✅ IMEI leído: ') {
+            const leido = String(texto || '').trim();
+            const problema = valImeiProblema(leido);
+            if (!problema) return [prefijoBien + leido, 3000];
+            const corto = leido.length > 40 ? leido.slice(0, 40) + '…' : leido;
+            return [`⚠️ Leí «${corto}»: no parece un IMEI (${problema}). Si es el serial, está bien; si no, escanea el código que dice IMEI.`, 7000];
         }
 
         // true = seguir. Si el IMEI no pasa, pregunta; si eligen corregir, marca el campo.
@@ -4967,6 +5048,17 @@
             if (imei !== imeiAntes && !(await valConfirmarImei(imei, 'item-imei', 'del dispositivo'))) return;
 
             const costo = parsearValor(document.getElementById('item-costo').value);
+            // Tanda B: precio en $ 0, IMEI que ya está en la venta y prestado sin costo se preguntan (no se bloquean).
+            if (valor <= 0 && !(await valConfirmar('💲 Equipo sin precio',
+                `<strong>${escHtml(descripcion)}</strong> va con precio <strong>$ 0</strong>.<br>Si no es un regalo, falta escribir el precio de venta.`,
+                'Agregar así', 'Poner precio'))) { valMarcarCampo('item-valor', 'Escribe el precio de venta'); return; }
+            const repetido = currentItems.find(i => i.id !== itemEditandoId && i.tipo !== 'accesorio' && i.imei && i.imei === imei);
+            if (repetido && !(await valConfirmar('📱 Este IMEI ya está en la venta',
+                `El IMEI <strong>${escHtml(imei)}</strong> ya está en <strong>${escHtml(repetido.descripcion)}</strong>.<br>Un mismo equipo no se vende dos veces.`,
+                'Agregar igual', 'Revisar'))) { valMarcarCampo('item-imei', 'Revisa el IMEI: ya está en la venta'); return; }
+            if (currentEstado === 'prestado' && costo <= 0 && !(await valConfirmar('🤝 Prestado sin costo',
+                `No escribiste el costo del equipo que presta <strong>${escHtml(prestadoPor)}</strong>.<br>En Pagar Prestadores saldría en $ 0.`,
+                'Agregar así', 'Poner costo'))) { valMarcarCampo('item-costo', 'Escribe el costo (lo que se le paga al prestador)'); return; }
 
             if (itemEditandoId !== null) {
                 const idx = currentItems.findIndex(i => i.id === itemEditandoId);
@@ -5123,6 +5215,11 @@
                         refInput.placeholder = 'Código de aprobación';
                     } else if (this.value === 'retoma') {
                         retomaSection.style.display = 'block';
+                    } else if (this.value === 'otro') {
+                        // Tanda B: decir cuál (se guarda en reference, como siempre; el comprobante dice "Otro (Nequi)")
+                        refGroup.style.display = 'block';
+                        refLabel.textContent = '¿Cuál medio? *';
+                        refInput.placeholder = 'Ej.: Nequi, Daviplata';
                     }
                     recActualizarPorMetodo();
                 });
@@ -5185,8 +5282,10 @@
             recActualizarEtiquetaMonto('');
             const box = document.getElementById('recargo-section');
             if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+            remisionPintarUsarSaldo();
         }
         function recRender() {
+            remisionPintarUsarSaldo();   // Tanda B: el botón "Falta $X · usar" sigue al medio, la forma y el monto
             const box = document.getElementById('recargo-section');
             if (!box) return;
             const method = document.getElementById('payment-method').value;
@@ -5244,6 +5343,7 @@
             if ((method === 'transferencia' || method === 'coordinadora') && !reference) {
                 mostrarToast('⚠️ Debe ingresar el banco'); return;
             }
+            if (method === 'otro' && !reference) { valMarcarCampo('payment-reference', 'Escribe cuál medio de pago es'); return; }
             if ((PAGOS_SOLO_FOTO.includes(method) || method === 'transferencia' || method === 'tarjeta' || method === 'gora' || method === 'coordinadora') && !capturedPhotos.soporte) {
                 valMarcarCampo('btn-soporte', 'Debe capturar foto del comprobante'); return;
             }
@@ -5370,6 +5470,7 @@
                     trr.style.display = 'none';
                 }
             }
+            remisionPintarUsarSaldo();   // Tanda B
         }
 
         // Tanda A: un pago con fotos (o una retoma) se pregunta antes de quitarlo: sus fotos se perderían de un toque.
@@ -5387,6 +5488,81 @@
             }
             currentPayments = currentPayments.filter(p => p.id !== id);
             actualizarListaPagos();
+        }
+
+        // ===== Tanda B: que nada quede sin agregar, el saldo con un toque y descartar la venta =====
+        // Lo escrito en los formularios que todavía no está en la venta: [{ campo, mensaje, texto (HTML escapado) }].
+        function remisionSinAgregar() {
+            const v = id => (document.getElementById(id)?.value || '').trim();
+            const lista = [];
+            const desc = v('item-descripcion'), imei = v('item-imei'), valor = v('item-valor');
+            if (itemEditandoId !== null) {
+                lista.push({ campo: 'item-descripcion', mensaje: 'Toca ✅ Actualizar Dispositivo para guardar el cambio',
+                    texto: `✏️ Cambios sin actualizar en <strong>${escHtml(desc || 'un dispositivo')}</strong>` });
+            } else if (desc || imei || valor) {
+                lista.push({ campo: 'item-descripcion', mensaje: 'Toca ➕ Agregar Dispositivo (o borra lo escrito)',
+                    texto: `📱 Dispositivo sin agregar: <strong>${escHtml(desc || 'sin descripción')}</strong>` +
+                        (imei ? ` · IMEI ${escHtml(imei)}` : '') + (valor ? ` · $&nbsp;${escHtml(valor)}` : '') });
+            }
+            if (accSeleccionado) {
+                lista.push({ campo: 'acc-selbox', mensaje: 'Toca ➕ Agregar accesorio (o quita la selección)',
+                    texto: `🎁 Accesorio elegido sin agregar: <strong>${escHtml(accSeleccionado.nombre)}</strong>` });
+            }
+            const metodo = v('payment-method');
+            if (metodo) {
+                const monto = metodo === 'retoma' ? v('retoma-valor') : v('payment-amount');
+                lista.push({ campo: 'payment-method', mensaje: 'Toca ➕ Agregar Pago (o deja el método en "Seleccione…")',
+                    texto: `💳 Pago sin agregar: <strong>${escHtml(compNombreMedio(metodo))}</strong>` + (monto ? ` · $&nbsp;${escHtml(monto)}` : '') });
+            }
+            return lista;
+        }
+
+        function remisionSaldoPendiente() {
+            const total = currentItems.reduce((s, i) => s + (i.total || 0), 0);
+            const pagado = currentPayments.reduce((s, p) => s + (p.amount || 0), 0);
+            return total - pagado;
+        }
+
+        // "Falta $X · usar" junto al monto: no sale en Retoma (el monto es el valor del equipo) ni en ADDI con cupo
+        // completo (ahí el monto es el cupo), ni si el monto ya es el saldo.
+        function remisionPintarUsarSaldo() {
+            const btn = document.getElementById('payment-usar-saldo');
+            if (!btn) return;
+            const metodo = document.getElementById('payment-method').value;
+            const saldo = remisionSaldoPendiente();
+            const descontado = recFormaActual === 'descontado' && RECARGO_DESCONTABLE.includes(metodo);
+            const monto = parsearValor(document.getElementById('payment-amount').value);
+            const ver = saldo > 0 && !!metodo && metodo !== 'retoma' && !descontado && monto !== saldo;
+            btn.style.display = ver ? '' : 'none';
+            if (ver) btn.textContent = `Falta ${formatMoney(saldo)} · usar`;
+        }
+
+        function remisionUsarSaldo() {
+            const saldo = remisionSaldoPendiente();
+            if (saldo <= 0) return;
+            const campo = document.getElementById('payment-amount');
+            campo.value = new Intl.NumberFormat('es-CO').format(saldo);
+            campo.classList.remove('val-error');
+            document.querySelectorAll('.val-msg[data-val-de="payment-amount"]').forEach(m => m.remove());
+            recActualizarMonto();
+        }
+
+        // "🗑️ Descartar esta venta": pregunta en rojo y limpia con limpiarTodo (el borrador se borra solo al quedar vacío).
+        async function remisionDescartar() {
+            if (remisionGuardando) { mostrarToast('⏳ Se está guardando la remisión: espera a que termine.'); return; }
+            const b = borradorEstado();
+            const hayAlgo = borradorTieneDatos(b) || remisionSinAgregar().length || b.asesor || b.direccion || b.email || b.observaciones || currentColaboradores.length;
+            if (!hayAlgo) { mostrarToast('ℹ️ No hay nada que descartar'); return; }
+            const total = currentItems.reduce((s, i) => s + (i.total || 0), 0);
+            const si = await valConfirmar('🗑️ ¿Descartar esta venta?',
+                (b.cliente ? `<strong>${escHtml(b.cliente)}</strong><br>` : '') +
+                `${currentItems.length} producto(s) · ${formatMoney(total)} · ${currentPayments.length} pago(s)` +
+                '<br><br>Se borra todo lo escrito, también las fotos de los pagos. No se puede deshacer.',
+                'Descartar', 'Volver', true);
+            if (!si) return;
+            if (remisionGuardando) return;
+            limpiarTodo();
+            mostrarToast('🗑️ Venta descartada');
         }
 
         function limpiarFormularioPago() {
@@ -5605,11 +5781,25 @@
             if (!cliente) { valMarcarCampo('cliente', 'Falta el nombre del cliente'); return; }
             if (!nit) { valMarcarCampo('nit', 'Falta el NIT/CC del cliente'); return; }
             if (!telefono) { valMarcarCampo('telefono', 'Falta el teléfono del cliente'); return; }
+            const sinAgregar = remisionSinAgregar();   // Tanda B: lo escrito sin tocar "Agregar"
             if (currentItems.length === 0) {
+                const escrito = sinAgregar.find(f => f.campo === 'item-descripcion' || f.campo === 'acc-selbox');
+                if (escrito) { valMarcarCampo(escrito.campo, 'Todavía no está en la venta. ' + escrito.mensaje); return; }
                 valMarcarCampo('item-descripcion', 'Agregue al menos un dispositivo o accesorio'); return;
             }
             if (currentPayments.length === 0) {
+                const escrito = sinAgregar.find(f => f.campo === 'payment-method');
+                if (escrito) { valMarcarCampo(escrito.campo, 'Todavía no está en la venta. ' + escrito.mensaje); return; }
                 valMarcarCampo('payment-method', 'Agregue al menos un método de pago'); return;
+            }
+            // Tanda B: un dispositivo, accesorio o pago escrito sin "Agregar" NO entra en la remisión. Se pregunta
+            // (no se bloquea ni se agrega solo): "Guardar sin él" sigue guardando; "Revisar" marca el primero.
+            if (sinAgregar.length) {
+                const seguir = await valConfirmar('📝 Quedó algo sin agregar',
+                    sinAgregar.map(f => f.texto).join('<br>') + '<br><br>Si guardas así, eso <strong>no</strong> queda en la remisión.',
+                    'Guardar sin él', 'Revisar');
+                if (!seguir) { valMarcarCampo(sinAgregar[0].campo, sinAgregar[0].mensaje); return; }
+                if (remisionGuardando) return;   // se tocó Guardar otra vez mientras se preguntaba
             }
             // Pagos que no cuadran: avisar y pedir confirmar (no bloquea: puede haber saldo pendiente).
             const totalVenta = currentItems.reduce((s, i) => s + (i.total || 0), 0);
@@ -5764,15 +5954,13 @@
                 document.getElementById('success-telefono').textContent = modalTelefono || '-';
                 document.getElementById('success-asesores').textContent = modalAsesores;
 
-                const itemsList = document.getElementById('success-items');
-                itemsList.innerHTML = modalItems.map(item => {
-                    const showIMEI = item.imei && item.imei.length > 12;
-                    if (showIMEI) return `<li>${escHtml(item.descripcion)} - IMEI: ${escHtml(item.imei)}</li>`;
-                    return `<li>${escHtml(item.descripcion)}</li>`;
-                }).join('');
-
-                const totalPagado = modalPayments.reduce((sum, p) => sum + p.amount, 0);
-                document.getElementById('success-total').textContent = formatMoney(totalPagado);
+                // Tanda B: productos con precio, total de la venta, pagado, recargos y saldo (nunca frena la venta).
+                try { compPintarExito(documento); }
+                catch (e) {
+                    console.error('Ventana de guardado:', e);
+                    document.getElementById('success-items').innerHTML = modalItems.map(item => `<li>${escHtml(item.descripcion)}</li>`).join('');
+                    document.getElementById('success-total').textContent = formatMoney(modalPayments.reduce((sum, p) => sum + p.amount, 0));
+                }
                 colaPintarCaja('success-cola', 'success-drive-texto', pendientes, docName);
                 try { compPrepararModal(); } catch (e) { console.error('Comprobante:', e); }   // nunca frena la venta
                 document.getElementById('success-modal').classList.add('show');
@@ -6021,6 +6209,32 @@
             return L.join('\n');
         }
 
+        // Tanda B: la ventana de "guardado" de Remisiones con la venta completa. Recibe la remisión con el formato del
+        // JSON de Drive: productos sin el código interno y con su precio (obsequio 🎁) e IMEI, total de la venta, total
+        // pagado, recargos aparte y el saldo en rojo. Nunca muestra costo, prestador, estado ni notas.
+        function compPintarExito(doc) {
+            const items = doc.items || [];
+            document.getElementById('success-items').innerHTML = items.map(it => {
+                const cant = Number(it.cantidad) || 1;
+                const nombre = (cant > 1 ? `${cant} × ` : '') + compDescripcion(it);
+                const total = Number(it.total != null ? it.total : cant * (Number(it.valor) || 0)) || 0;
+                return `<li><div class="comp-exito-item"><span>${it.obsequio ? '🎁 ' : ''}${escHtml(nombre)}</span>` +
+                    `<strong>${it.obsequio ? 'Obsequio' : formatMoney(total)}</strong></div>` +
+                    (it.imei ? `<div class="comp-exito-imei">IMEI: ${escHtml(it.imei)}</div>` : '') + '</li>';
+            }).join('');
+            const pagos = doc.payments || [];
+            const totalVenta = doc.totalItems != null ? Number(doc.totalItems) || 0 : items.reduce((s, i) => s + (Number(i.total) || 0), 0);
+            const pagado = doc.totalPaid != null ? Number(doc.totalPaid) || 0 : pagos.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+            const recargos = Number(doc.totalRecargos) || pagos.reduce((s, p) => s + (Number(p.recargoMonto) || 0), 0);
+            document.getElementById('success-total-venta').textContent = formatMoney(totalVenta);
+            document.getElementById('success-total').textContent = formatMoney(pagado);
+            document.getElementById('success-recargos').textContent = formatMoney(recargos);
+            document.getElementById('success-recargos-fila').style.display = recargos > 0 ? '' : 'none';
+            const saldo = totalVenta - pagado;
+            document.getElementById('success-saldo').textContent = formatMoney(saldo);
+            document.getElementById('success-saldo-fila').style.display = saldo > 0 ? '' : 'none';
+        }
+
         // Encabezado del modal: logo y teléfono solo si están definidos en CONFIG_NEGOCIO.
         function compPintarEncabezado() {
             const logo = document.getElementById('comp-logo');
@@ -6088,6 +6302,8 @@
             currentColaboradores = [];
             capturedPhotos = {};
             currentEstado = null;
+            limpiarFormularioItem();   // Tanda B: lo escrito sin agregar no queda para la venta siguiente
+            limpiarFormularioPago();
             setColaborativa(false);
             actualizarListaItems();
             accResetSelector();
@@ -6569,6 +6785,7 @@
         let mantEstadoActual = 'recibido';
         let mantFirmaCtx = null;
         let mantFirmaActiva = false;
+        let mantFirmaConTrazo = false;   // Tanda B: el cliente dibujó algo (si no, al guardar se pregunta)
 
         const MANT_TIPO_LABELS = {
             fisura: 'Fisura', rayon: 'Rayón', golpe: 'Golpe',
@@ -6696,10 +6913,12 @@
             const r = document.getElementById('mant-firma-canvas').getBoundingClientRect();
             mantFirmaCtx.lineTo(e.clientX - r.left, e.clientY - r.top);
             mantFirmaCtx.stroke();
+            mantFirmaConTrazo = true;
         }
         function mantLimpiarFirma() {
             const canvas = document.getElementById('mant-firma-canvas');
             if (mantFirmaCtx) mantFirmaCtx.clearRect(0, 0, canvas.width, canvas.height);
+            mantFirmaConTrazo = false;
         }
 
         // ===== Origen del equipo: 'imax' (equipo propio) o 'cliente' =====
@@ -6804,8 +7023,32 @@
             const asesor = mantAsesorActual || '';
             if (!mantOrigen) { mostrarToast(`⚠️ Elige si el equipo es de ${CONFIG_NEGOCIO.nombreCorto} o de un Cliente`); return; }
             const esCliente = mantOrigen === 'cliente';
-            if ((esCliente && (!nombre || !telefono)) || !descripcion || !imei || !falla || !asesor) {
-                mostrarToast('⚠️ Complete los campos obligatorios (*)'); return;
+            // Tanda B: decir qué falta campo por campo (antes: "Complete los campos obligatorios").
+            if (esCliente && !nombre) { valMarcarCampo('mant-cliente-nombre', 'Falta el nombre del cliente'); return; }
+            if (esCliente && !telefono) { valMarcarCampo('mant-cliente-telefono', 'Falta el teléfono del cliente'); return; }
+            if (!descripcion) { valMarcarCampo('mant-equipo-descripcion', 'Falta la descripción del equipo'); return; }
+            if (!imei) { valMarcarCampo('mant-equipo-imei', 'Falta el IMEI o la serie del equipo'); return; }
+            if (!falla) { valMarcarCampo('mant-falla', 'Describe la falla del equipo'); return; }
+            if (!asesor) { valMarcarCampo('mant-asesor-chips', 'Elige el asesor responsable'); return; }
+            // IMEI dudoso, estado de cierre al ingresar y firma vacía: se pregunta y se deja seguir.
+            if (!(await valConfirmarImei(imei, 'mant-equipo-imei', 'del equipo'))) return;
+            if (mantGuardando) return;   // se tocó Guardar otra vez mientras se preguntaba
+            if (mantEstadoActual === 'entregado' || mantEstadoActual === 'no_reparado') {
+                const estado = mantEstadoActual === 'entregado' ? '✅ Entregado' : '❌ No Reparado';
+                const seguir = await valConfirmar('📊 ¿El equipo ya sale?',
+                    `Elegiste <strong>${estado}</strong> al recibir el equipo: el mantenimiento queda cerrado desde el ingreso` +
+                    (mantOrigen === 'imax' ? ' (y en Equipos no pasa a "En mantenimiento")' : '') + '.<br><br>' +
+                    'Si apenas lo recibes, déjalo en 📥 Recibido y ciérralo después con una novedad desde la Lista.',
+                    'Guardar así', 'Cambiar el estado');
+                if (!seguir) { valMarcarCampo('mant-estado-grupo', 'Elige 📥 Recibido o ⚙️ En Proceso'); return; }
+                if (mantGuardando) return;
+            }
+            if (esCliente && !mantFirmaConTrazo) {
+                const seguir = await valConfirmar('✍️ El cliente no ha firmado',
+                    'La firma del cliente está vacía. Si guardas así, el mantenimiento queda sin su firma.',
+                    'Guardar sin firma', 'Pedir la firma');
+                if (!seguir) { valMarcarCampo('mant-firma-canvas', 'Pide al cliente que firme aquí'); return; }
+                if (mantGuardando) return;
             }
             mostrarToast('☁️ Guardando mantenimiento...');
             mantGuardando = true;
@@ -7484,6 +7727,7 @@
         let garTipoDanoActual = { tipo: 'fisura', color: '#ef4444' };
         let garFirmaCtx = null;
         let garFirmaActiva = false;
+        let garFirmaConTrazo = false;   // Tanda B: el cliente dibujó algo (si no, se pregunta antes de autorizar)
         let garIMEIScanTarget = 'entra';
         // Estado propio/prestado del equipo que SALE (reutiliza la lista de prestadores)
         let garSaleEstado = null;                  // 'propio' | 'prestado'
@@ -7507,33 +7751,85 @@
                     return;
                 }
                 const fileId = response.result.files[0].id;
-                const fileResp = await fetch(
-                    `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
-                    { headers: { 'Authorization': 'Bearer ' + accessToken } }
-                );
-                garRemisionOriginal = await fileResp.json();
-                const primerItem = garRemisionOriginal.items && garRemisionOriginal.items[0];
-                if (primerItem) {
-                    document.getElementById('gar-entra-descripcion').value = primerItem.descripcion || '';
-                    document.getElementById('gar-entra-imei').value = primerItem.imei || '';
-                    document.getElementById('gar-entra-precio').value =
-                        new Intl.NumberFormat('es-CO').format(primerItem.valor || 0);
-                    document.getElementById('gar-sale-descripcion').value = primerItem.descripcion || '';
-                    garCalcularDiferencia();
+                // Tanda B: la anulación se busca en Drive a la vez (como anulRevisar); si falla, solo no se avisa.
+                const [fileResp, anulacion] = await Promise.all([
+                    fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+                        { headers: { 'Authorization': 'Bearer ' + accessToken } }),
+                    garBuscarAnulacion(numeroFormateado).catch(e => { console.warn('No se pudo revisar la anulación:', e); return null; })
+                ]);
+                // Tanda B: revisar la respuesta (antes un 401 / 404 terminaba en "Error al buscar" sin decir por qué).
+                if (!fileResp.ok) {
+                    if (fileResp.status === 401) sesionMostrarAviso(true);
+                    resultado.innerHTML = `<p style="color:var(--danger); font-size:0.85rem;">❌ No se pudo leer la Remisión-${numeroFormateado} (Drive respondió ${fileResp.status}). ${fileResp.status === 401 ? 'Renueva la sesión y busca otra vez.' : 'Intenta de nuevo.'}</p>`;
+                    garRemisionOriginal = null;
+                    return;
                 }
-                resultado.innerHTML = `
+                garRemisionOriginal = await fileResp.json();
+                // Solo equipos (los accesorios no entran en garantía). Con uno, se llena como antes; con varios, se elige.
+                const equipos = (garRemisionOriginal.items || []).map((it, idx) => ({ it, idx }))
+                    .filter(x => x.it && x.it.tipo !== 'accesorio' && x.it.imei);
+                if (equipos.length === 1) garLlenarEquipo(equipos[0].it);
+                else if (garEquipoAutollenado) garLlenarEquipo(null);   // no dejar el equipo de una búsqueda anterior
+                let html = `
                     <div class="gar-remision-encontrada">
                         <strong>✅ Remisión-${numeroFormateado} encontrada</strong>
                         <span>Cliente: ${escHtml(garRemisionOriginal.cliente || '-')}</span><br>
-                        <span>Fecha: ${new Date(garRemisionOriginal.fecha).toLocaleDateString('es-CO')}</span><br>
+                        <span>Fecha: ${escHtml(formatearFechaCorta(garRemisionOriginal.fecha))}</span><br>
                         <span>Asesor: ${escHtml(garRemisionOriginal.asesor || '-')}</span><br>
-                        ${primerItem ? `<span>Equipo: ${escHtml(primerItem.descripcion)}</span>` : ''}
+                        ${equipos.length === 1 ? `<span>Equipo: ${escHtml(equipos[0].it.descripcion)}</span>` : ''}
                     </div>`;
-                mostrarToast('✅ Remisión encontrada');
+                if (anulacion) {
+                    html += `<div class="gar-aviso-anulada">⚠️ Esta remisión está <strong>ANULADA</strong>${anulacion.createdTime ? ` (desde el ${escHtml(formatearFechaCorta(anulacion.createdTime))})` : ''}. Revisa con el administrador antes de hacer la garantía.</div>`;
+                }
+                if (equipos.length > 1) {
+                    html += '<div class="gar-equipos-titulo">¿Cuál equipo entra? Toca uno:</div>' + equipos.map(({ it, idx }) =>
+                        `<button type="button" class="gar-equipo-btn" data-idx="${idx}" onclick="garElegirEquipo(this)">📱 ${escHtml(it.descripcion || 'Equipo')}` +
+                        `<small>IMEI ${escHtml(it.imei)} · ${formatMoney(Number(it.valor) || 0)}</small></button>`).join('');
+                } else if (!equipos.length) {
+                    html += '<div class="gar-equipos-titulo">Esta remisión no tiene equipos con IMEI (solo accesorios): llena los datos del equipo a mano.</div>';
+                }
+                resultado.innerHTML = html;
+                mostrarToast(anulacion ? '⚠️ Remisión encontrada, pero está anulada' : equipos.length > 1 ? '✅ Remisión encontrada: elige el equipo' : '✅ Remisión encontrada', anulacion ? 5000 : 3000);
             } catch (e) {
                 console.error('Error buscando remisión:', e);
                 resultado.innerHTML = '<p style="color:var(--danger); font-size:0.85rem;">❌ Error al buscar.</p>';
             }
+        }
+
+        // Tanda B: llena el equipo que entra (y la descripción del que sale) con un ítem de la remisión; null = vacía
+        // lo que había puesto una búsqueda anterior. No toca lo que el asesor escribe después.
+        let garEquipoAutollenado = false;
+        function garLlenarEquipo(item) {
+            document.getElementById('gar-entra-descripcion').value = item ? item.descripcion || '' : '';
+            document.getElementById('gar-entra-imei').value = item ? item.imei || '' : '';
+            document.getElementById('gar-entra-precio').value = item ? new Intl.NumberFormat('es-CO').format(item.valor || 0) : '';
+            document.getElementById('gar-sale-descripcion').value = item ? item.descripcion || '' : '';
+            garEquipoAutollenado = !!item;
+            garCalcularDiferencia();
+        }
+
+        // Botón de un equipo (data-idx = su posición en items de la remisión encontrada).
+        function garElegirEquipo(btn) {
+            const idx = Number(btn && btn.dataset ? btn.dataset.idx : NaN);
+            const item = garRemisionOriginal && (garRemisionOriginal.items || [])[idx];
+            if (!item) return;
+            garLlenarEquipo(item);
+            document.querySelectorAll('#gar-remision-resultado .gar-equipo-btn').forEach(b => b.classList.toggle('active', b === btn));
+            mostrarToast('✅ Equipo elegido: ' + (item.descripcion || ''));
+        }
+
+        // ¿La remisión tiene su Remision-NNNN-ANULACION.json? (carpeta remisiones y facturas, como anulRevisar)
+        async function garBuscarAnulacion(numeroFormateado) {
+            const nombre = `Remision-${numeroFormateado}-ANULACION.json`;
+            for (const carpeta of [...new Set([FOLDER_IDS.remisiones, FOLDER_IDS.facturas])]) {
+                const r = await gapi.client.drive.files.list({
+                    q: `name='${colaEscaparQ(nombre)}' and '${carpeta}' in parents and trashed=false`,
+                    fields: 'files(id, name, createdTime)', pageSize: 1
+                });
+                const f = (r.result.files || [])[0];
+                if (f) return f;
+            }
+            return null;
         }
 
         function garSetTipo(btn) {
@@ -7664,10 +7960,12 @@
             const r = document.getElementById('gar-firma-canvas').getBoundingClientRect();
             garFirmaCtx.lineTo(e.clientX - r.left, e.clientY - r.top);
             garFirmaCtx.stroke();
+            garFirmaConTrazo = true;
         }
         function garLimpiarFirma() {
             const canvas = document.getElementById('gar-firma-canvas');
             if (garFirmaCtx) garFirmaCtx.clearRect(0, 0, canvas.width, canvas.height);
+            garFirmaConTrazo = false;
         }
 
         // ===== ESTADO PROPIO/PRESTADO DEL EQUIPO QUE SALE (misma lógica que Remisiones) =====
@@ -7822,16 +8120,19 @@
             }
         }
 
-        function garSolicitarAutorizacion() {
-            if (!garRemisionOriginal) { mostrarToast('⚠️ Primero busca la remisión original'); return; }
+        async function garSolicitarAutorizacion() {
+            if (!garRemisionOriginal) { valMarcarCampo('gar-remision-numero', 'Primero busca la remisión original (número y 🔍)'); return; }
             const entraDesc = document.getElementById('gar-entra-descripcion').value.trim();
             const entraImei = document.getElementById('gar-entra-imei').value.trim();
             const saleDesc  = document.getElementById('gar-sale-descripcion').value.trim();
             const saleImei  = document.getElementById('gar-sale-imei').value.trim();
             const motivo    = document.getElementById('gar-motivo-descripcion').value.trim();
-            if (!entraDesc || !entraImei || !saleDesc || !saleImei || !motivo) {
-                mostrarToast('⚠️ Complete todos los campos obligatorios (*)'); return;
-            }
+            // Tanda B: decir qué falta campo por campo, en el orden de la pantalla.
+            if (!motivo) { valMarcarCampo('gar-motivo-descripcion', 'Describe el motivo de la garantía o el cambio'); return; }
+            if (!entraDesc) { valMarcarCampo('gar-entra-descripcion', 'Falta la descripción del equipo que entra'); return; }
+            if (!entraImei) { valMarcarCampo('gar-entra-imei', 'Falta el IMEI del equipo que entra'); return; }
+            if (!saleDesc) { valMarcarCampo('gar-sale-descripcion', 'Falta la descripción del equipo que sale'); return; }
+            if (!saleImei) { valMarcarCampo('gar-sale-imei', 'Falta el IMEI del equipo que sale'); return; }
             if (!garSaleEstado) {
                 mostrarToast('⚠️ Seleccione si el equipo que sale es propio o prestado');
                 document.getElementById('gar-sale-estado-warning').style.display = 'block';
@@ -7840,8 +8141,15 @@
             }
             const salePrestadoPor = document.getElementById('gar-sale-item-prestado-por').value.trim();
             if (garSaleEstado === 'prestado' && !salePrestadoPor) {
-                mostrarToast('⚠️ Selecciona quién presta el equipo que sale');
+                valMarcarCampo('gar-sale-prest-chips-list', 'Selecciona quién presta el equipo que sale');
                 return;
+            }
+            // IMEI dudoso y firma vacía: se pregunta y se deja seguir.
+            if (!(await valConfirmarImei(entraImei, 'gar-entra-imei', 'del equipo que entra'))) return;
+            if (!(await valConfirmarImei(saleImei, 'gar-sale-imei', 'del equipo que sale'))) return;
+            if (!garFirmaConTrazo && !(await valConfirmar('✍️ El cliente no ha firmado',
+                'La firma del cliente está vacía. Si sigues, la garantía queda sin su firma.', 'Seguir sin firma', 'Pedir la firma'))) {
+                valMarcarCampo('gar-firma-canvas', 'Pide al cliente que firme aquí'); return;
             }
             const numRaw = garRemisionOriginal.numero ?? garRemisionOriginal.remision ?? '';
             const numOriginal = numRaw ? String(numRaw).replace('Remision-','').padStart(4, '0') : '????';
@@ -8010,6 +8318,7 @@
             const grpCosto = document.getElementById('gar-sale-costo-group');
             if (grpCosto) grpCosto.style.display = 'none';
             garSalePrestadoresReset();
+            garEquipoAutollenado = false;
             document.getElementById('gar-remision-resultado').innerHTML = '';
             document.getElementById('gar-diferencia-display').innerHTML =
                 '<p style="color:var(--gray-500); font-size:0.85rem; text-align:center;">Complete los precios para calcular la diferencia</p>';
@@ -12019,7 +12328,11 @@
                 fondo = 'var(--gray-100)'; color = 'var(--gray-700)';
             } else if (e.estado === 'Disponible') {
                 const precio = eqPrecioDe(e.modelo, e.capacidad);
-                html = `✅ En inventario: <strong>${mantEsc(eqNombre(e))}</strong> · Disponible${precio ? ` · Precio de lista ${formatMoney(precio)}` : ''}`;
+                // Tanda B: si aún no se eligió Propio / Prestado, se marca Propio (es de la tienda). El precio de lista
+                // solo se muestra como referencia: no se pone en el precio de venta.
+                const marcarPropio = !currentEstado && itemEditandoId === null;
+                if (marcarPropio) setEstado('propio');
+                html = `✅ En inventario: <strong>${mantEsc(eqNombre(e))}</strong> · Disponible${precio ? ` · Precio de lista ${formatMoney(precio)} (referencia)` : ''}${marcarPropio ? ' · marcado 🏢 Propio' : ''}`;
                 fondo = '#dcfce7'; color = '#166534';
                 const desc = document.getElementById('item-descripcion');
                 if (desc && !desc.value.trim()) desc.value = eqNombre(e);
@@ -12158,7 +12471,8 @@
         // Cuadro de éxito de garantía: cliente, equipo que entra/sale, pago adicional,
         // prestador (si aplica) y firma del cliente en tamaño reducido.
         function mostrarExitoGarantia(doc, docName) {
-            document.getElementById('gar-success-doc-number').textContent = docName;
+            // Tanda B: "Garantía #0008-02" en pantalla (el archivo sigue llamándose Garantia-0008-02.json)
+            document.getElementById('gar-success-doc-number').textContent = String(docName).replace(/^Garantia-/, 'Garantía #');
             document.getElementById('gar-success-fecha').textContent = formatearFechaCorta(doc.fecha);
             document.getElementById('gar-success-cliente').textContent = doc.cliente || '-';
 
