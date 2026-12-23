@@ -1149,6 +1149,41 @@
         body.cola-con-indicador { padding-bottom: 4.5rem; }
         /* Borrador: aviso de que recuperar reemplaza lo escrito durante la carga */
         .borrador-reemplaza { display: block; margin-top: 0.35rem; color: #92400e; font-weight: 600; }
+
+        /* ===== Tanda F (decisión de David, 23/12/2026): botones en el negro y verde del logo =====
+           Negro del logo para las acciones de trabajo y lo seleccionado (antes azul); verde del logo para Guardar y
+           confirmar, y para los fondos de lo elegido. Para volver al azul basta borrar este bloque. Los avisos
+           informativos (cajas azules de "subiendo", borrador, notas) y los colores por categoría siguen igual. */
+        :root {
+            --primary: #0f1714;            /* negro del logo (= --marca-tinta) */
+            --primary-dark: #26332d;       /* al presionar: un poco más claro, para que se note sobre el negro */
+            --success: #0f7a48;            /* verde del logo, un poco más oscuro: el blanco encima llega a 5,4:1 (AA) */
+            --marca-tinte: #ecf7f0;        /* fondo de lo elegido */
+            --marca-tinte-fuerte: #d3eedd;
+            --marca-tinte-borde: #a7dcbc;
+        }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus,
+        .campo:focus { box-shadow: 0 0 0 3px rgba(18, 143, 85, 0.18); }
+        .doc-number-display { background: linear-gradient(135deg, var(--marca-tinte) 0%, var(--marca-tinte-fuerte) 100%); }
+        .summary { background: linear-gradient(135deg, #f6fbf8 0%, var(--marca-tinte) 100%); }
+        .badge-propio, .acc-cat-badge { background: var(--marca-tinte); color: var(--marca-verde-oscuro); }
+        .prest-chip.selected { box-shadow: 0 2px 6px rgba(15, 23, 20, 0.3); }
+        .acc-selbox, .prest-otro-input-box { background: var(--marca-tinte); border-color: var(--marca-tinte-borde); }
+        .acc-sel-title { color: var(--marca-verde-oscuro); }
+        .estado-mant-btn.active, .gar-tipo-btn.active, .empresa-btn.active { background: var(--marca-tinte); }
+        .gar-equipo-btn.active { background: var(--marca-tinte); }
+        .resumen-total-card { background: linear-gradient(135deg, var(--marca-tinta) 0%, #26332d 100%); }
+        .prestador-card.seleccionada { box-shadow: 0 0 0 2px rgba(18, 143, 85, 0.35); }
+        .eq-busqueda-info { background: var(--marca-tinte); border-color: var(--marca-tinte-fuerte); }
+        .eq-caja:hover { border-color: var(--marca-tinte-borde); box-shadow: 0 4px 14px rgba(15, 23, 20, 0.08); }
+        .eq-caja:focus-visible { outline-color: rgba(18, 143, 85, 0.45); }
+        .eq-caja.eq-caja-abierta { background: var(--marca-tinte); box-shadow: 0 0 0 3px rgba(18, 143, 85, 0.18); }
+        .eq-caja-cap { background: var(--marca-tinte-fuerte); color: var(--marca-verde-oscuro); }
+        .eq-panel { box-shadow: 0 10px 28px rgba(15, 23, 20, 0.12); }
+        .eq-panel-cab { background: linear-gradient(180deg, var(--marca-tinte), white); }
+        .cola-indicador { background: var(--marca-tinta); }
+        .payment-usar-saldo { background: var(--marca-tinte); }
+        .payment-usar-saldo:active { background: var(--marca-tinte-fuerte); }
     </style>
 </head>
 <body>
@@ -5213,7 +5248,7 @@
                     style="padding:0.55rem 1rem; border-radius:20px; font-size:0.9rem; font-weight:600;
                            cursor:pointer; transition:all 0.15s; white-space:nowrap;
                            ${marcado
-                               ? 'background:#2563eb; color:white; border:2px solid #1d4ed8; box-shadow:0 2px 6px rgba(37,99,235,0.35);'
+                               ? 'background:var(--primary); color:white; border:2px solid var(--primary-dark); box-shadow:0 2px 6px rgba(15,23,20,0.3);'
                                : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200); box-shadow:0 1px 3px rgba(0,0,0,0.08);'}">
                     ${marcado ? '✓ ' : ''}${escHtml(nombre)}</button>`;
             }).join('');
@@ -7371,7 +7406,7 @@
                     style="padding:0.55rem 1rem; border-radius:20px; font-size:0.9rem; font-weight:600;
                            cursor:pointer; transition:all 0.15s; white-space:nowrap;
                            ${marcado
-                               ? 'background:#2563eb; color:white; border:2px solid #1d4ed8; box-shadow:0 2px 6px rgba(37,99,235,0.35);'
+                               ? 'background:var(--primary); color:white; border:2px solid var(--primary-dark); box-shadow:0 2px 6px rgba(15,23,20,0.3);'
                                : 'background:white; color:var(--gray-700); border:2px solid var(--gray-200); box-shadow:0 1px 3px rgba(0,0,0,0.08);'}">
                     ${marcado ? '✓ ' : ''}${escHtml(nombre)}</button>`;
             }).join('');
