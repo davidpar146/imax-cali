@@ -96,7 +96,10 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `sesionPintarBotonLogin` muestra "Continuar como <correo>" → `handleAuthClick()` pide el permiso con
   `prompt: ''` + `login_hint` (la ventana se cierra sola); sin cuenta recordada o con "Usar otra cuenta"
   (`handleAuthClick(true)`) usa `prompt: 'select_account'`. `sesionRenovar` también manda `login_hint`. Lo que se carga al
-  entrar está en `sesionAlEntrar` (una vez por apertura, `sesionDentro`). Menú → 🚪 `sesionCerrar`: pregunta
+  entrar está en `sesionAlEntrar` (una vez por apertura, `sesionDentro`; Tanda C: las 5 cargas independientes van a la vez
+  con `Promise.all` y cada una con su `.catch`; después, igual que antes, "✅ Conectado", `borradorRevisarAlEntrar` y
+  `colaAlEntrar`, y a los 3 s `libPrecargar`). Al abrir, si `gapi` y `google` ya están, se inician enseguida (si no, el
+  reintento de 0,5 s de siempre). Menú → 🚪 `sesionCerrar`: pregunta
   (`valConfirmar`, dice si hay pasos sin subir), borra `imax_sesion_token`, `imax_sesion_correo` y la base `imax_buscar`
   (`sesionBorrarIndiceBuscar`) y recarga. **No** borra la cola (`imax_cola`) ni el borrador, y **no** revoca el permiso en
   Google (eso sacaría a los demás celulares que usan la misma cuenta). El correo de la cuenta se ve en el menú (`menu-cuenta`).
@@ -153,6 +156,20 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   lleva más de un día (`COLA_ATRASO_MS`) se avisa al entrar. Los contadores (frecuencia de prestadores, popularidad de
   accesorios) NO van a la cola (sumarían dos veces). Todo flujo nuevo que suba a Drive después de su archivo principal
   debe usar la cola.
+- **Rapidez al guardar (Tanda C)**: `guardarDocumento` sigue con el mismo `await colaProcesar({forzar, esperar, grupo})`
+  (uno solo por venta), pero la ventana espera como máximo `REM_ESPERA_COLA_MS` (3 s, `Promise.race`). Lo que siga
+  subiendo sale en la caja como "⏳ … Subiendo N paso(s)…" (`colaPintarCaja(…, enCurso = true)`, sin "Motivo") y, al
+  terminar esa cola, se repinta SOLO si la ventana sigue mostrando esa remisión (`success-doc-number`) y se programa el
+  reintento de 3 s si quedó algo. Sin señal / sesión vencida, la caja de siempre sale enseguida. El JSON principal ya
+  está en Drive antes de la ventana. Los contadores se calculan antes de `limpiarTodo` y se escriben después de la
+  ventana, uno tras otro (`remisionContadores`, cadena `remisionContadoresCadena`). Mantenimientos y Garantías siguen
+  esperando toda la cola (Paquete 2).
+- **Fotos livianas (Tanda C, `foto…`)**: `seleccionarDeGaleria` guarda la foto original y deja el botón en ✅ enseguida;
+  `fotoAligerar` la cambia por la de `fotoReducir` (JPEG, máx. `FOTO_MAX_PX` 1600 px por lado, `FOTO_CALIDAD` 0,82, fondo
+  blanco) solo si sigue siendo la misma foto del mismo formulario. `fotoReducir` nunca rechaza: si no abre (HEIC), falla
+  o no aliviana, devuelve la original. `abrirCamara` pide `width/height ideal` 1920×1080 para fotos y, si el celular no
+  abre así (salvo permiso negado), vuelve a pedir como antes; si la cámara se cerró mientras abría, la apaga
+  (`camaraIntento`). `capturarFoto` saca la foto de máx. 1600 px. El OCR (cámara y galería) recibe la imagen sin reducir.
 - **Comprobante por WhatsApp (Fase 3, `comp…`)**: el modal de éxito de Remisiones trae encabezado `comp-encabezado`
   (nombre; logo y teléfono de `CONFIG_NEGOCIO.logo` / `.telefono` solo si están definidos, `compPintarEncabezado`) y el
   botón `comp-btn-whatsapp` → `compEnviarWhatsApp()`. `guardarDocumento` copia la remisión en `compUltimaVenta` antes de
@@ -240,7 +257,12 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
     de las 7 p. m. quedaba con fecha del día siguiente). Fecha por defecto de un `<input type="date">`: `fechaLocalDia()`.
     Para mostrar una fecha guardada usar `formatearFechaCorta()`, no `.slice(0,10)` (los registros viejos están en UTC).
   - Librerías externas con versión exacta + `integrity` (SRI) + `crossorigin="anonymous"`: `html5-qrcode@2.3.8` y
-    `tesseract.js@5.1.1`. Si se cambia la versión, recalcular el hash (sha384) del archivo exacto.
+    `tesseract.js@5.1.1`. Si se cambia la versión, recalcular el hash (sha384) del archivo exacto. Desde la Tanda C ya no
+    van en el `<head>`: están en `LIBS` y las carga `libCargar('qr' | 'ocr')` al usar el escáner / OCR (una sola promesa
+    por librería; si falla, el siguiente uso reintenta; `LIB_ESPERA_MS` 20 s) y `libPrecargar` 3 s después de entrar. Si
+    no cargan, `libMensajeError` dice "📵 No se pudo cargar el escáner…" y se puede escribir el IMEI a mano. El escáner
+    muestra "⏳ Cargando el escáner…" (`.lib-cargando`) y no enciende la cámara si se cerró mientras cargaba
+    (`escanerIntento`).
   - Reescribir un archivo existente de Drive (PATCH): releerlo justo antes (`resp.ok`, que sea del `tipo` esperado y que
     siga en el estado esperado), revisar la respuesta del PATCH y bloquear el botón mientras escribe. Así lo hacen
     `mantGuardarNovedad` (`mantNovedadGuardando`; si otro celular agregó una novedad, pregunta; fotos de soporte por la
@@ -352,7 +374,12 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   con `clavesBuscarArchivoId()`, porque al resubirlo a Drive cambia de ID; el ID de
   `CONFIG_FILES` es solo respaldo. `clavesParsear()` tolera comas faltantes/sobrantes.
 - **Subida de archivos**: helpers `subirArchivoDrive(...)` y `subirImagenDrive(...)`.
-- **Registro en Sheets**: `agregarFilaExcel(...)`.
+- **Registro en Sheets**: `agregarFilaExcel(...)`. `verificarOCrearSpreadsheet` (Tanda C) hace una sola revisión a la vez
+  (`hojaVerificando` → `hojaVerificarOCrear`) y solo olvida la hoja y crea otra cuando Google responde 403 / 404; sin
+  señal, 401 o 5xx deja la misma (antes creaba una nueva cada vez). No se busca por nombre ni se fija el ID (decisión de David).
+- **Lecturas que sobraban (Tanda C)**: `invCargarSolicitudes` pide a Drive sin las fotos (`mimeType != 'image/jpeg'`);
+  `bsqSincronizar` baja primero las remisiones más nuevas (por número); `obtenerConsecutivos` usa `colaNumeroLibre` (el
+  número en pantalla es el mismo que usará el guardado: todas las páginas, `.json` y `.lock`).
 - **Pagar Prestadores — pago por equipo**: `prestConfirmarPago` relee cada `Prestado-…`, verifica que siga
   `pendiente` y que el equipo (posición `_idx`, mismo IMEI y descripción) no esté pagado, y marca SOLO los equipos
   elegidos (`pagado: true`, `fecha_pago`). Cada pago se agrega a `pagos[]` (`monto` = costo de los equipos de ese
