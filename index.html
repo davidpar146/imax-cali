@@ -1133,6 +1133,22 @@
         .comp-logo { width: 170px; max-width: 70%; height: auto; max-height: none; }
         #success-modal .comp-logo { width: 140px; max-height: none; }
         .exito-logo { width: 160px; max-width: 70%; height: auto; }
+
+        /* ===== Tanda E (Paquete 2) ===== */
+        /* Equipos: "🛒 Vender" en cada unidad Disponible (eqVender) */
+        .eq-u-vender {
+            align-self: flex-start; margin-top: 0.35rem; min-height: 40px; padding: 0 0.9rem; border-radius: 8px; cursor: pointer;
+            border: 1.5px solid var(--success); background: white; color: var(--success); font-size: 0.85rem; font-weight: 700; font-family: inherit;
+        }
+        .eq-u-vender:active { background: #ecfdf3; }
+        /* Buscar: atajos desde el detalle de una remisión (bsqIrGarantia / bsqIrAnular) */
+        .bsq-det-atajos { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+        .bsq-det-atajos .btn { margin-top: 0; padding: 0.65rem; font-size: 0.9rem; }
+        .bsq-det-atajos .bsq-btn-anular { color: var(--danger); border-color: #fecaca; }
+        /* Cola: con el botón "☁️ N por subir" a la vista, espacio abajo para que no tape el último botón */
+        body.cola-con-indicador { padding-bottom: 4.5rem; }
+        /* Borrador: aviso de que recuperar reemplaza lo escrito durante la carga */
+        .borrador-reemplaza { display: block; margin-top: 0.35rem; color: #92400e; font-weight: 600; }
     </style>
 </head>
 <body>
@@ -2762,6 +2778,11 @@
                 <a id="bsq-detalle-drive" class="btn btn-secondary" style="text-decoration:none;" href="#" target="_blank" rel="noopener">📄 Abrir en Drive</a>
                 <button id="bsq-detalle-whatsapp" class="btn comp-btn-whatsapp" style="margin-top:0;" onclick="bsqEnviarWhatsApp()">📲 WhatsApp</button>
             </div>
+            <!-- Tanda E: atajos con el número ya puesto (ocultos si la remisión está anulada) -->
+            <div id="bsq-detalle-atajos" class="bsq-det-atajos">
+                <button type="button" class="btn btn-secondary" onclick="bsqIrGarantia()">🔄 Garantía</button>
+                <button type="button" class="btn btn-secondary bsq-btn-anular" onclick="bsqIrAnular()">❌ Anular</button>
+            </div>
         </div>
     </div>
 
@@ -4191,6 +4212,8 @@
             const boton = document.getElementById('cola-indicador');
             if (!boton) return;
             const pasos = await colaListar();
+            // Tanda E: con el botón a la vista, la página deja espacio abajo para que no tape Guardar.
+            document.body.classList.toggle('cola-con-indicador', pasos.length > 0);
             if (!pasos.length) { boton.style.display = 'none'; return; }
             const atrasado = pasos.some(p => Date.now() - p.creado > COLA_ATRASO_MS);
             boton.textContent = `${atrasado ? '⚠️' : '☁️'} ${pasos.length} por subir`;
@@ -4241,7 +4264,18 @@
         }
 
         // Al entrar con Google: sube lo pendiente y, si algo lleva más de un día, lo dice (una vez por sesión).
+        // Tanda E: pide al navegador que no borre lo guardado en el celular (pasos por subir y borrador) cuando le falta
+        // espacio. Chrome y Safari lo deciden solos, sin preguntar; Firefox muestra una pregunta, así que ahí no se pide.
+        function colaPedirPersistencia() {
+            try {
+                const st = navigator.storage;
+                if (!st || !st.persist || !st.persisted || /Firefox\//.test(navigator.userAgent || '')) return;
+                st.persisted().then(ya => (ya ? null : st.persist())).catch(() => {});
+            } catch (e) { /* nunca frena la entrada */ }
+        }
+
         async function colaAlEntrar() {
+            colaPedirPersistencia();
             await colaProcesar({ forzar: true, esperar: true });
             const pasos = await colaListar();
             if (!colaAtrasoAvisado && pasos.some(p => Date.now() - p.creado > COLA_ATRASO_MS)) {
@@ -5949,7 +5983,10 @@
         function fotoAligerar(tipo, original) {
             const fotos = capturedPhotos;
             return fotoReducir(original).then(liviana => {
-                if (liviana !== original && capturedPhotos === fotos && fotos[tipo] === original) fotos[tipo] = liviana;
+                if (liviana === original) return;
+                if (capturedPhotos === fotos && fotos[tipo] === original) fotos[tipo] = liviana;
+                // Tanda E: si el pago se agregó antes de que terminara de aligerarse, se cambia también ahí.
+                (currentPayments || []).forEach(p => { if (p && p.photos && p.photos[tipo] === original) p.photos[tipo] = liviana; });
             }).catch(() => {});
         }
 
@@ -6391,14 +6428,18 @@
         async function borradorRevisarAlEntrar() {
             let b = null;
             try { b = await colaTx('borradores', 'readonly', store => store.get('remision')); } catch (e) { /* sin IndexedDB */ }
-            if (!borradorTieneDatos(b) || borradorTieneDatos(borradorEstado())) { borradorSuspendido = false; return; }
+            // Tanda E: si alguien escribió mientras la app cargaba, el borrador anterior igual se ofrece (antes se
+            // perdía: la primera tecla lo sobrescribía); el aviso dice que Recuperar reemplaza lo escrito.
+            if (!borradorTieneDatos(b)) { borradorSuspendido = false; return; }
+            const formularioConDatos = borradorTieneDatos(borradorEstado());
             borradorPendiente = b;
             const hace = Math.max(1, Math.round((Date.now() - (b.guardado || Date.now())) / 60000));
             const cuando = hace < 60 ? `hace ${hace} min` : hace < 1440 ? `hace ${Math.round(hace / 60)} h` : `hace ${Math.round(hace / 1440)} día(s)`;
             const nItems = (b.items || []).length, nPagos = (b.payments || []).length;
             document.getElementById('borrador-aviso-texto').innerHTML =
                 `📝 <strong>Hay una remisión sin terminar en este celular</strong> (${cuando}):<br>` +
-                `${mantEsc(b.cliente || 'sin cliente')}${b.asesor ? ' · ' + mantEsc(b.asesor) : ''} · ${nItems} ítem(s) · ${nPagos} pago(s)`;
+                `${mantEsc(b.cliente || 'sin cliente')}${b.asesor ? ' · ' + mantEsc(b.asesor) : ''} · ${nItems} ítem(s) · ${nPagos} pago(s)` +
+                (formularioConDatos ? '<span class="borrador-reemplaza">⚠️ Recuperar reemplaza lo que escribiste ahora.</span>' : '');
             document.getElementById('borrador-aviso').style.display = 'block';
         }
 
@@ -11109,7 +11150,32 @@
             const drive = document.getElementById('bsq-detalle-drive');
             drive.href = `https://drive.google.com/file/d/${encodeURIComponent(r.fileId)}/view`;
             document.getElementById('bsq-detalle-whatsapp').style.display = anulada ? 'none' : '';
+            document.getElementById('bsq-detalle-atajos').style.display = anulada ? 'none' : '';
             document.getElementById('bsq-detalle-modal').classList.add('active');
+        }
+
+        // Tanda E: desde el detalle, ir a Garantía (busca la remisión) o a Anular con el número ya puesto.
+        async function bsqIrGarantia() {
+            const r = bsqDetalleActual;
+            if (!r || bsqEsAnulada(r) || !r.numero) return;
+            const campo = document.getElementById('gar-remision-numero');
+            const otra = garRemisionOriginal && String(campo.value || '') !== String(r.numero) ? campo.value : '';
+            if (otra && !(await valConfirmar('🔄 Garantía',
+                `En Garantías ya está abierta la remisión <strong>#${escHtml(String(otra).padStart(4, '0'))}</strong>.<br>¿La cambio por la <strong>#${escHtml(String(r.numero).padStart(4, '0'))}</strong>?`,
+                'Cambiar', 'Cancelar'))) return;
+            bsqCerrarDetalle();
+            mostrarModulo('garantias');
+            campo.value = r.numero;
+            garBuscarRemision();
+        }
+
+        function bsqIrAnular() {
+            const r = bsqDetalleActual;
+            if (!r || bsqEsAnulada(r) || !r.numero) return;
+            bsqCerrarDetalle();
+            mostrarAnular();
+            document.getElementById('anulacion-numero').value = r.numero;
+            mostrarToast('❌ Solo el administrador puede anular: elige tu nombre, escribe el motivo y la clave', 4500);
         }
 
         function bsqCerrarDetalle() {
@@ -11362,6 +11428,7 @@
         let eqEquipos = [];        // [{fila, imei, modelo, capacidad, ...}]
         let eqPrecios = [];        // [{modelo, capacidad, precio}]
         let eqMovimientos = [];    // [{fecha, imei, equipo, movimiento, detalle, usuario}]
+        let eqMovimientosEn = 0;   // Tanda E: cuándo se leyó el historial (si es más viejo que eqCargadoEn, se relee al abrirlo)
         let eqCargado = false;
         let eqCargadoEn = 0;       // cuándo se leyó el inventario (para el aviso de IMEI en Remisiones)
         let eqAdmin = null;        // nombre del administrador autenticado (null = vista de asesor)
@@ -11556,12 +11623,26 @@
                 const [eqs, pre, mov] = r.result.valueRanges.map(v => v.values || []);
                 eqEquipos = eqs.map(eqFilaAObjeto).filter(e => e.imei);
                 eqPrecios = pre.filter(p => p[0]).map(p => ({ modelo: String(p[0]).trim(), capacidad: String(p[1] || '').trim(), precio: eqParsearMonto(p[2]) }));
-                if (conMovimientos) eqMovimientos = mov.map(m => ({ fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' }));
+                if (conMovimientos) eqMovimientos = mov.map(eqFilaMovimiento);
             } else {
                 eqEquipos = []; eqPrecios = []; eqMovimientos = [];
             }
             eqCargado = true;
             eqCargadoEn = Date.now();
+            if (conMovimientos || !id) eqMovimientosEn = eqCargadoEn;
+        }
+
+        function eqFilaMovimiento(m) {
+            return { fecha: m[0] || '', imei: String(m[1] || ''), equipo: m[2] || '', movimiento: m[3] || '', detalle: m[4] || '', usuario: m[5] || '' };
+        }
+
+        // Tanda E: el historial solo se usa en el editor del administrador; se lee aparte cuando hace falta.
+        async function eqLeerMovimientos() {
+            const id = await eqBuscarArchivo();
+            if (!id) return;
+            const r = await gapi.client.sheets.spreadsheets.values.get({ spreadsheetId: id, range: 'Movimientos!A2:F' });
+            eqMovimientos = (r.result.values || []).map(eqFilaMovimiento);
+            eqMovimientosEn = Date.now();
         }
 
         async function eqCargar() {
@@ -11573,7 +11654,7 @@
             }
             cont.innerHTML = '<div class="card"><p style="text-align:center; color:var(--gray-500);">⏳ Cargando inventario...</p></div>';
             try {
-                await eqLeerInventario();
+                await eqLeerInventario(!!eqAdmin);   // Tanda E: los asesores no bajan el historial (no lo usan)
                 eqRender();
             } catch (e) {
                 console.error('Error cargando inventario de equipos:', e);
@@ -11668,10 +11749,16 @@
             }
 
             // Lista filtrada → cajas (modelo + capacidad) → secciones por generación
-            const q = (document.getElementById('eq-buscar').value || '').toLowerCase().trim();
+            // Tanda E: busca por palabras (todas deben aparecer, en cualquier orden, sin tildes; "256gb" = "256 GB").
+            const q = (document.getElementById('eq-buscar').value || '').toLowerCase().trim();   // lo escrito (aviso y firma)
+            const palabras = eqTextoBusqueda(q).split(' ').filter(Boolean);
             const lista = base
                 .filter(e => eqFiltro === 'Todos' || e.estado === eqFiltro)
-                .filter(e => !q || [e.imei, 'iphone ' + e.modelo, e.capacidad, e.color, e.original, e.notas].join(' ').toLowerCase().includes(q));
+                .filter(e => {
+                    if (!palabras.length) return true;
+                    const texto = eqTextoBusqueda([e.imei, 'iphone ' + e.modelo, e.capacidad, e.color, e.original, e.notas].join(' '));
+                    return palabras.every(w => texto.includes(w));
+                });
             const cajas = {};
             lista.forEach(e => {
                 const k = eqClaveCaja(e);
@@ -11813,8 +11900,41 @@
                     <span class="eq-estado" style="${EQ_ESTADO_ESTILO[e.estado] || 'background:#f3f4f6;'}">${mantEsc(e.estado)}</span>
                     <div class="eq-u-imei"><span>IMEI ${mantEsc(e.imei)}</span>${e.bateria ? `<span class="eq-u-bat">🔋 ${mantEsc(e.bateria)}</span>` : ''}</div>
                     ${eqAdmin ? `<button type="button" class="eq-u-editar" data-imei="${mantEsc(e.imei)}" onclick="eqAbrirEquipo(this.dataset.imei)">✏️ Editar</button>` : ''}
-                    <div class="eq-u-resto">${tiempo}${costo}${e.notas ? `<div class="eq-u-nota">📝 ${mantEsc(e.notas)}</div>` : ''}</div>
+                    <div class="eq-u-resto">${tiempo}${costo}${e.notas ? `<div class="eq-u-nota">📝 ${mantEsc(e.notas)}</div>` : ''}${
+                        e.estado === 'Disponible' ? `<button type="button" class="eq-u-vender" data-imei="${mantEsc(e.imei)}" onclick="eqVender(this.dataset.imei)">🛒 Vender</button>` : ''}</div>
                 </div>`;
+        }
+
+        // Tanda E: texto para buscar en Equipos: sin tildes, minúsculas, espacios simples y "256 gb" → "256gb".
+        function eqTextoBusqueda(t) {
+            return bsqNormalizar(t).replace(/\s+/g, ' ').replace(/(\d)\s*(gb|tb)\b/g, '$1$2');
+        }
+
+        // Tanda E: "🛒 Vender" lleva el equipo Disponible a Remisiones: IMEI, descripción y 🏢 Propio ya puestos (el aviso
+        // del inventario sale igual que al escanearlo); el asesor solo escribe el precio. Si había otro equipo a medio
+        // agregar, pregunta antes de reemplazarlo.
+        async function eqVender(imei) {
+            const e = eqEquipos.find(x => x.imei === imei);
+            if (!e || e.estado !== 'Disponible') { mostrarToast('⚠️ Ese equipo ya no figura Disponible. Actualiza la lista.'); return; }
+            const campo = document.getElementById('item-imei');
+            const valorDe = id => (document.getElementById(id)?.value || '').trim();
+            const ocupado = itemEditandoId !== null || ['item-descripcion', 'item-imei', 'item-valor'].some(id => valorDe(id));
+            if (ocupado && eqLimpiarImei(campo.value) !== imei) {
+                const otro = valorDe('item-descripcion') || valorDe('item-imei') || 'otro equipo';
+                if (!(await valConfirmar('🛒 Vender este equipo',
+                    `En la remisión hay otro equipo a medio agregar (<strong>${escHtml(otro)}</strong>).<br>¿Lo cambio por <strong>${escHtml(eqNombre(e))}</strong>?`,
+                    'Cambiar', 'Cancelar'))) return;
+                limpiarFormularioItem();
+            }
+            mostrarModulo('remisiones');
+            campo.value = imei;
+            const desc = document.getElementById('item-descripcion');
+            if (desc && !desc.value.trim()) desc.value = eqNombre(e);
+            setEstado('propio');   // un equipo del inventario es de la tienda (el asesor lo puede cambiar)
+            campo.dispatchEvent(new Event('input', { bubbles: true }));   // aviso del inventario (eqRemisionImeiCambio)
+            const precio = document.getElementById('item-valor');
+            if (precio) { precio.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            mostrarToast(`🛒 ${eqNombre(e)} listo: escribe el precio y toca Agregar`, 4000);
         }
 
         // Abre / cierra una caja. Abrir una cierra las demás; tocarla de nuevo, ✕ o "▲ Cerrar" la cierra.
@@ -11905,6 +12025,22 @@
             $('eq-f-costo').value = e && e.costo ? new Intl.NumberFormat('es-CO').format(e.costo) : '';
             $('eq-f-costomant').value = e && e.costoMant ? new Intl.NumberFormat('es-CO').format(e.costoMant) : '';
             $('eq-f-notas').value = e ? e.notas : '';
+            eqPintarHistorial(e);
+            $('eq-equipo-modal').classList.add('active');
+            // Tanda E: si el historial es más viejo que el inventario (o no se había bajado), se lee y se repinta.
+            if (e && eqMovimientosEn < eqCargadoEn) {
+                $('eq-f-historial').innerHTML = '<div style="font-size:0.75rem; color:var(--gray-500);">⏳ Cargando historial…</div>';
+                eqLeerMovimientos()
+                    .then(() => { if (eqEditandoImei === e.imei) eqPintarHistorial(e); })
+                    .catch(err => {
+                        console.warn('No se pudo leer el historial:', err);
+                        if (eqEditandoImei === e.imei) $('eq-f-historial').innerHTML = '<div style="font-size:0.75rem; color:var(--gray-500);">No se pudo cargar el historial.</div>';
+                    });
+            }
+        }
+
+        function eqPintarHistorial(e) {
+            const $ = id => document.getElementById(id);
             const hist = e ? eqMovimientos.filter(m => m.imei === e.imei).slice(-10).reverse() : [];
             $('eq-f-historial').innerHTML = e ? `
                 <div style="font-size:0.8rem; font-weight:600; color:var(--gray-700); margin-bottom:0.3rem;">📜 Historial</div>
@@ -11912,7 +12048,6 @@
                     <strong>${mantEsc(m.movimiento)}</strong>${m.detalle ? ' · ' + mantEsc(m.detalle) : ''}<br>${mantEsc(m.fecha)}${m.usuario ? ' · ' + mantEsc(m.usuario) : ''}</div>`).join('')
                     : '<div style="font-size:0.75rem; color:var(--gray-500);">Sin movimientos registrados</div>'}
                 ${e.original ? `<div style="font-size:0.72rem; color:var(--gray-500); margin-top:0.3rem;">Nombre original: ${mantEsc(e.original)}</div>` : ''}` : '';
-            $('eq-equipo-modal').classList.add('active');
         }
 
         // "iPhone 15 pro max" / "15 PRO MAX" → "15 Pro Max"

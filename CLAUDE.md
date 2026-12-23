@@ -69,8 +69,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D) |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
-| Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
-| Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
+| Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin; búsqueda por palabras y 🛒 Vender (Tanda E) |
+| Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle (con atajos a Garantía / Anular) |
 | Resumen del día      | `res…`           | Cifras del día; solo el administrador, con su clave (Tanda D) |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
 | Ingreso / App instalable | `sesion…`, `pwa…` | Entrar sin pedir la cuenta, Cerrar sesión de Google, 📲 Instalar app |
@@ -405,6 +405,30 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
     `PREST_INACTIVO_MS` 5 min en segundo plano) borra lo pintado y la selección; mientras `prestPagando` no corta el
     pago (`prestCerrarPendiente`: cierra al terminar). Cada pago guarda `registrado_por` (el administrador).
   - Precio de lista, hoja de ventas, medios de pago de Mantenimientos / Garantías y préstamos con Skadii: sin cambios.
+- **Paquete 2 sin riesgo (Tanda E, 23/12/2026)**:
+  - **Equipos — búsqueda por palabras**: `eqRender` exige que estén todas las palabras, en cualquier orden, sin tildes ni
+    mayúsculas, y "256gb" = "256 GB" (`eqTextoBusqueda`, sobre `bsqNormalizar`). `q` sigue siendo lo escrito (aviso y
+    `eqVistaFirma`).
+  - **Equipos — 🛒 Vender** (`.eq-u-vender`, solo en unidades Disponible, IMEI en `data-imei`) → `eqVender(imei)`: va a
+    Remisiones con IMEI, descripción (`eqNombre`) y 🏢 Propio (siempre: es de la tienda), dispara `input` en `item-imei` (aviso del inventario) y lleva
+    la vista al precio, que **no** se llena (decisión de David). Si había otro ítem a medio agregar pregunta
+    (`valConfirmar`) y lo limpia; si el equipo ya no está Disponible, solo avisa.
+  - **Equipos — historial solo para el administrador**: `eqCargar` llama `eqLeerInventario(!!eqAdmin)` (el asesor no baja
+    la pestaña Movimientos). `eqAbrirEquipo` pinta con `eqPintarHistorial` y, si `eqMovimientosEn < eqCargadoEn`, lee
+    solo Movimientos (`eqLeerMovimientos`) y repinta. Las demás llamadas a `eqLeerInventario()` siguen trayéndolo.
+  - **Buscar — atajos**: en `bsq-detalle-modal`, `bsq-detalle-atajos` (oculto si está anulada): 🔄 Garantía
+    (`bsqIrGarantia`: si en Garantías hay otra remisión abierta, pregunta; luego `gar-remision-numero` + `garBuscarRemision`)
+    y ❌ Anular (`bsqIrAnular`: abre `anulacion-modal` con el número; la anulación sigue pidiendo administrador y clave).
+  - **Borrador**: `borradorRevisarAlEntrar` ofrece el borrador guardado aunque se haya escrito durante la carga, con la
+    línea "⚠️ Recuperar reemplaza lo que escribiste ahora" (`.borrador-reemplaza`); mientras se ofrece no se sobrescribe.
+  - **Fotos**: si un pago se agregó antes de que `fotoAligerar` terminara, la foto liviana reemplaza también la original
+    dentro de ese pago (`currentPayments`, misma foto exacta). `agregarPago` no cambió.
+  - **Cola**: con pasos por subir, `colaActualizarIndicador` pone `body.cola-con-indicador` (más espacio abajo: el botón
+    flotante ya no tapa Guardar). `colaPedirPersistencia()` (al inicio de `colaAlEntrar`) pide `navigator.storage.persist()`
+    una vez para que el navegador no borre la cola ni el borrador; no se pide en Firefox (allí pregunta) y nunca frena.
+  - Quedan para después (necesitan decisión o un celular real): caché de JSON, tope de espera en Garantías / Gastos /
+    Bajas, escáner y OCR, comprobante de Garantía por WhatsApp, firma liviana, zoom, barra fija con Guardar, candado de
+    Mantenimientos (módulo oculto), chips como `<button>`, claves `type="text"`. Lista completa en el plan de la evaluación.
 - **Pagar Prestadores — pago por equipo**: `prestConfirmarPago` relee cada `Prestado-…`, verifica que siga
   `pendiente` y que el equipo (posición `_idx`, mismo IMEI y descripción) no esté pagado, y marca SOLO los equipos
   elegidos (`pagado: true`, `fecha_pago`). Cada pago se agrega a `pagos[]` (`monto` = costo de los equipos de ese
