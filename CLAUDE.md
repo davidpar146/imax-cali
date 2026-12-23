@@ -535,12 +535,17 @@ Antes de declarar terminado cualquier ajuste a `index.html`, verificar:
   −3 px para no agrandar la fila), franja de 3 px con los verdes del logo (`.header::after`), el nombre escrito solo para
   lectores de pantalla, `drive-status` gris / verde claro (borde con `box-shadow` interior: no suma alto) y ⚙️ Módulos
   en el negro del logo (`--marca-tinta`). Ingreso con fondo verde muy oscuro y el logo completo (220 px). Variables
-  `--marca-tinta`, `--marca-verde`, `--marca-verde-claro`, `--marca-verde-oscuro`. Los botones de trabajo siguen azules
-  (`--primary`): cambiar el color de toda la app sería otra decisión. `theme-color` y `manifest` en blanco.
+  `--marca-tinta`, `--marca-verde`, `--marca-verde-claro`, `--marca-verde-oscuro`. Colores de los botones (Tanda F, decisión de David
+  del 23/12/2026): bloque "Tanda F" al final del `<style>`, que solo redefine variables y pisa colores sueltos: `--primary`
+  = negro del logo `#0f1714` (acciones de trabajo, lo elegido, menú activo, 📷), `--primary-dark` `#26332d` (al presionar),
+  `--success` = verde del logo `#0f7a48` (Guardar / confirmar; 5,4:1 con blanco), y los fondos de lo elegido con
+  `--marca-tinte` / `--marca-tinte-fuerte` / `--marca-tinte-borde`. Las cajas informativas azules (subiendo, borrador,
+  notas) y los colores por categoría no cambian. Para volver al azul basta borrar ese bloque (y las dos fichas de
+  colaboradores que ahora usan `var(--primary)`). `theme-color` y `manifest` en blanco.
 - Menú ⚙️ Módulos: rótulos `.menu-grupo` (Ventas / Servicio (oculto desde la Tanda D) / Inventario / Caja; **sin** la clase `.menu-item`, así
   `mostrarModulo` no los toca), alto máximo con desplazamiento y sombra cuando hay más opciones, "Anular" en rojo
   (`.menu-peligro`). Los ids y `onclick` de siempre; un módulo nuevo va con su `.menu-item` dentro de su grupo.
-- Base visual (Tanda A): `--gray-400` / `--gray-500` existen en `:root`; `--success` es #15803d (AA con blanco);
+- Base visual (Tanda A): `--gray-400` / `--gray-500` existen en `:root`; `--success` es #15803d (AA con blanco; desde la Tanda F, #0f7a48);
   lo destructivo usa `.btn-danger`; botones y campos heredan la letra de la app; selects blancos; `.campo` para campos
   sueltos fuera de `.form-group`; en computador (≥ 900 px) los `.container` miden 760 px salvo Equipos. Tamaños para el
   dedo: ✏️ / × y × de ventanas 40 px, × de accesorio 36 px, chips / pestañas / recargo / daños / destino ≈ 40 px.
