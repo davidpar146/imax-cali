@@ -13,8 +13,8 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="IMAX CALI">
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+" crossorigin="anonymous"></script>
-    <script src="https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
+    <!-- Tanda C: el escáner (html5-qrcode) y el OCR (tesseract.js) ya no se cargan aquí: los pide libCargar() al usarlos,
+         con la misma versión exacta, el mismo integrity (SRI) y crossorigin="anonymous" (ver LIBS en el script). -->
     <script src="https://apis.google.com/js/api.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
@@ -1086,6 +1086,10 @@
         .gar-equipo-btn small { display: block; font-weight: 400; font-size: 0.78rem; color: var(--gray-500); margin-top: 0.15rem; }
         .gar-equipo-btn.active { border-color: var(--primary); background: #eff6ff; }
         .gar-aviso-anulada { margin-top: 0.6rem; padding: 0.65rem 0.85rem; border-radius: 8px; background: #fee2e2; color: #991b1b; border: 2px solid #fca5a5; font-size: 0.85rem; }
+
+        /* ===== Tanda C (rapidez) ===== */
+        /* Mientras se baja el escáner (libCargar), dentro de su ventana */
+        .lib-cargando { text-align: center; padding: 2rem 1rem; color: var(--gray-600); font-weight: 600; }
     </style>
 </head>
 <body>
@@ -3288,14 +3292,23 @@
             document.getElementById('main-content').style.display = 'block';
             updateDriveStatus(true);
             sesionPintarCuentaMenu();
-            await obtenerConsecutivos();
-            await verificarOCrearSpreadsheet();
-            await cargarClavesAsesores();
-            await prestadoresCargarLista();  // CAMBIO #2: cargar lista de prestadores
-            await accCargarPopularidad();     // Popularidad de accesorios (para el modo contraído)
+            // Tanda C: las 5 cargas son independientes (cada una lee su propio archivo) y van a la vez; antes iban una
+            // tras otra. Si una falla, las demás siguen (cada una ya maneja su error; el .catch es por si acaso).
+            const cargas = [
+                ['consecutivo', () => obtenerConsecutivos()],
+                ['hoja de registro', () => verificarOCrearSpreadsheet()],
+                ['asesores', () => cargarClavesAsesores()],
+                ['prestadores', () => prestadoresCargarLista()],   // CAMBIO #2: lista de prestadores
+                ['accesorios', () => accCargarPopularidad()]       // popularidad de accesorios (modo contraído)
+            ];
+            await Promise.all(cargas.map(([nombre, cargar]) =>
+                Promise.resolve().then(cargar).catch(e => console.error(`Al entrar no se pudo cargar: ${nombre}`, e))));
             mostrarToast('✅ Conectado');
-            await borradorRevisarAlEntrar();  // ¿quedó una remisión sin terminar en este celular?
+            // Después de las cargas, en el mismo orden de siempre: el borrador necesita la lista de asesores.
+            try { await borradorRevisarAlEntrar(); }   // ¿quedó una remisión sin terminar en este celular?
+            catch (e) { console.error('Borrador al entrar:', e); }
             colaAlEntrar();                   // sube lo que quedó pendiente (sin frenar la pantalla)
+            setTimeout(libPrecargar, 3000);   // Tanda C: escáner y OCR listos para cuando se usen (sin frenar nada)
         }
 
         // ============= SESIÓN DE GOOGLE (renovación del token) =============
@@ -3594,12 +3607,29 @@
 
         // ============= DRIVE + SHEETS HELPERS =============
 
-        async function verificarOCrearSpreadsheet() {
+        // Tanda C: antes, CUALQUIER error al revisar la hoja (sin señal, sesión vencida 401, Google caído 5xx) la daba
+        // por perdida y creaba otra: así se iban juntando varias "Remisiones IMAX CALI - Registro Automático". Ahora
+        // solo se olvida cuando Google confirma que no existe o que no hay permiso (404 / 403, como
+        // colaAsegurarHojaRemisiones); con otro error no se crea nada (la cola la repara después). Una sola revisión a la
+        // vez (hojaVerificando): la entrada y la cola no crean dos hojas al mismo tiempo.
+        let hojaVerificando = null;
+
+        function verificarOCrearSpreadsheet() {
+            if (!hojaVerificando) hojaVerificando = hojaVerificarOCrear().finally(() => { hojaVerificando = null; });
+            return hojaVerificando;
+        }
+
+        async function hojaVerificarOCrear() {
             if (SPREADSHEET_ID) {
                 try {
                     await gapi.client.sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID });
                     return;
                 } catch (error) {
+                    const cod = colaCodigo(error);
+                    if (cod !== 403 && cod !== 404) {
+                        console.warn(`No se pudo revisar la hoja de registro (${cod || 'sin respuesta'}): se deja la misma.`, error);
+                        return;
+                    }
                     SPREADSHEET_ID = null;
                     localStorage.removeItem('imax_spreadsheet_id');
                 }
@@ -3680,23 +3710,12 @@
             }
         }
 
+        // Número que se muestra al entrar. Tanda C: con colaNumeroLibre, la misma cuenta que hace guardarDocumento
+        // (todas las páginas, .json y .lock); antes leía solo 500 archivos y, pasadas 500 remisiones, mostraba otro.
+        // Solo se muestra: el número real se vuelve a leer al guardar.
         async function obtenerConsecutivos() {
             try {
-                const response = await gapi.client.drive.files.list({
-                    q: `'${FOLDER_IDS.remisiones}' in parents and trashed=false and name contains 'Remision-' and mimeType='application/json'`,
-                    fields: 'files(name)', pageSize: 500
-                });
-                if (response.result.files.length > 0) {
-                    let maxNum = 0;
-                    response.result.files.forEach(f => {
-                        const match = f.name.match(/^Remision-(\d{4})\.json$/);
-                        if (match) {
-                            const num = parseInt(match[1]);
-                            if (num > maxNum) maxNum = num;
-                        }
-                    });
-                    if (maxNum > 0) consecutivo = maxNum + 1;
-                }
+                consecutivo = await colaNumeroLibre(FOLDER_IDS.remisiones, 'Remision-', 1);
                 actualizarNumeroDocumento();
             } catch (error) {
                 console.error('Error obteniendo consecutivos:', error);
@@ -4051,7 +4070,8 @@
         }
 
         // Caja azul del cuadro de éxito: qué quedó pendiente y por qué. Devuelve true si hay pendientes.
-        function colaPintarCaja(idCaja, idTexto, pendientes, nombreDoc) {
+        // enCurso (Tanda C): la cola de ese documento todavía está subiendo; se dice "⏳ Subiendo…", sin "Motivo".
+        function colaPintarCaja(idCaja, idTexto, pendientes, nombreDoc, enCurso = false) {
             const caja = document.getElementById(idCaja);
             const texto = document.getElementById(idTexto);
             if (!caja) return false;
@@ -4059,6 +4079,17 @@
                 caja.style.display = 'none';
                 if (texto) texto.textContent = '✅ Datos guardados en Google Drive';
                 return false;
+            }
+            if (enCurso) {
+                const principalEnCurso = pendientes.some(p => p.principal);
+                caja.innerHTML = `<strong>⏳ ${principalEnCurso
+                        ? `${mantEsc(nombreDoc)} se está subiendo a Google Drive.`
+                        : `${mantEsc(nombreDoc)} ya está en Google Drive. Subiendo ${pendientes.length} paso(s)…`}</strong>
+                    <ul>${pendientes.map(p => `<li>${mantEsc(p.titulo)}</li>`).join('')}</ul>
+                    <div style="margin-top:0.4rem;">Puedes enviar el comprobante y seguir trabajando; no la guardes otra vez.</div>`;
+                caja.style.display = 'block';
+                if (texto) texto.textContent = '⏳ Subiendo lo que falta…';
+                return true;
             }
             const principal = pendientes.some(p => p.principal);
             const motivo = pendientes.find(p => p.error)?.error || colaMotivo(null);
@@ -4465,9 +4496,78 @@
             setTimeout(() => iniciarEscaneoFotoOCR(), 100);
         }
 
-        function iniciarEscaneoBarrasGenerico() {
+        // ============= ESCÁNER Y OCR: librerías solo al usarlas (Tanda C, prefijo lib…) =============
+        // Antes iban en el <head> sin async: la pantalla no se dibujaba hasta bajar ~440 KB de unpkg. Ahora se piden
+        // al usar el escáner o el OCR (y en silencio 3 s después de entrar, libPrecargar). Misma versión exacta, mismo
+        // hash (SRI) y crossorigin: si el archivo cambia, el navegador no lo ejecuta. Si se cambia la versión, recalcular
+        // el hash (sha384) del archivo exacto. Una sola carga por librería (promesa); si falla, el siguiente uso reintenta.
+        const LIBS = {
+            qr:  { url: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js',
+                   integrity: 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+',
+                   global: 'Html5Qrcode', nombre: 'el escáner' },
+            ocr: { url: 'https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js',
+                   integrity: 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F',
+                   global: 'Tesseract', nombre: 'el lector de fotos (OCR)' }
+        };
+        const LIB_ESPERA_MS = 20000;   // sin respuesta en 20 s se da por fallida (el siguiente uso reintenta)
+        const libPromesas = {};
+
+        function libCargar(clave) {
+            const lib = LIBS[clave];
+            if (!lib) return Promise.reject(new Error('librería desconocida'));
+            if (typeof window[lib.global] !== 'undefined') return Promise.resolve(window[lib.global]);
+            if (libPromesas[clave]) return libPromesas[clave];
+            libPromesas[clave] = new Promise((resolve, reject) => {
+                document.querySelectorAll(`script[data-lib="${clave}"]`).forEach(s => s.remove());   // intento anterior fallido
+                const s = document.createElement('script');
+                s.integrity = lib.integrity;
+                s.crossOrigin = 'anonymous';
+                s.async = true;
+                s.dataset.lib = clave;
+                let t = null;
+                const fallar = (motivo) => { clearTimeout(t); libPromesas[clave] = null; reject(new Error(motivo)); };
+                t = setTimeout(() => fallar('tardó demasiado'), LIB_ESPERA_MS);
+                s.onload = () => {
+                    clearTimeout(t);
+                    if (typeof window[lib.global] === 'undefined') { fallar('no quedó disponible'); return; }
+                    resolve(window[lib.global]);
+                };
+                s.onerror = () => fallar(navigator.onLine === false ? 'sin señal' : 'no se pudo descargar');
+                s.src = lib.url;
+                document.head.appendChild(s);
+            });
+            return libPromesas[clave];
+        }
+
+        function libMensajeError(clave, err) {
+            const nombre = (LIBS[clave] || {}).nombre || 'la herramienta';
+            const motivo = (err && err.message) || 'sin señal';
+            return `📵 No se pudo cargar ${nombre} (${motivo}). Revisa la señal e intenta otra vez; también puedes escribir el IMEI a mano.`;
+        }
+
+        // Después de entrar: deja listas las dos librerías sin frenar nada (si falla, se intenta al usarlas).
+        function libPrecargar() {
+            Object.keys(LIBS).forEach(clave => libCargar(clave).catch(e => console.warn('No se precargó', clave, e && e.message)));
+        }
+
+        let escanerIntento = 0;   // si se cierra y se vuelve a abrir mientras carga, solo el último arranca la cámara
+
+        async function iniciarEscaneoBarrasGenerico() {
             if (!scanTargetField) return;
-            document.getElementById('scanner-modal').classList.add('active');
+            const modal = document.getElementById('scanner-modal');
+            modal.classList.add('active');
+            const intento = ++escanerIntento;
+            if (typeof Html5Qrcode === 'undefined') {
+                const lector = document.getElementById('qr-reader');
+                lector.innerHTML = '<p class="lib-cargando">⏳ Cargando el escáner…</p>';
+                try { await libCargar('qr'); }
+                catch (err) {
+                    if (intento === escanerIntento) { modal.classList.remove('active'); mostrarToast(libMensajeError('qr', err), 7000); }
+                    return;
+                }
+                if (intento !== escanerIntento || !modal.classList.contains('active')) return;   // lo cerraron mientras cargaba
+            }
+            document.querySelectorAll('#qr-reader .lib-cargando').forEach(el => el.remove());
             if (!html5QrCode) html5QrCode = new Html5Qrcode("qr-reader");
             html5QrCode.start(
                 { facingMode: "environment" },
@@ -4488,6 +4588,7 @@
         function iniciarEscaneoFotoOCR() {
             if (!scanTargetField) return;
             currentPhotoType = '__ocr__';
+            libCargar('ocr').catch(() => {});   // se va bajando mientras se toma la foto; procesarFotoOCR lo espera
             abrirCamara();
         }
 
@@ -4499,7 +4600,13 @@
 
             try {
                 if (typeof Tesseract === 'undefined') {
-                    throw new Error('Tesseract.js no está cargado. Verifica tu conexión.');
+                    document.getElementById('ocr-progress-text').textContent = 'Cargando el lector de fotos...';
+                    try { await libCargar('ocr'); }
+                    catch (e) {
+                        document.getElementById('ocr-processing-modal').classList.remove('active');
+                        mostrarToast(libMensajeError('ocr', e), 7000);
+                        return;
+                    }
                 }
 
                 const { data: { text } } = await Tesseract.recognize(
@@ -5655,6 +5762,7 @@
                 }
 
                 capturedPhotos[currentPhotoType] = dataUrl;
+                fotoAligerar(currentPhotoType, dataUrl);   // Tanda C: en segundo plano; si falla, queda la original
                 const btnIdMap = {
                     'prestSoporte':       'btn-prest-soporte',
                     'mantGeneral':        'btn-mant-foto-general',
@@ -5680,10 +5788,74 @@
             reader.readAsDataURL(file);
         }
 
+        // ============= FOTOS LIVIANAS (Tanda C, prefijo foto…) =============
+        // Una foto de galería pesaba 2-6 MB (4000×3000) y así viajaba a la cola y a Drive. Ahora se guarda como JPEG
+        // de máx. FOTO_MAX_PX por lado (≈ 300-500 KB; el texto de un comprobante se sigue leyendo). La cámara pide más
+        // resolución que antes (antes daba 640×480). El OCR sigue recibiendo la imagen sin reducir.
+        const FOTO_MAX_PX = 1600;
+        const FOTO_CALIDAD = 0.82;
+        let camaraIntento = 0;
+
+        // Devuelve la foto reducida, o la ORIGINAL si ya es un JPEG chico, si el navegador no la abre (HEIC), si falla
+        // la memoria o si reducirla no la aliviana. Nunca rechaza: la foto no se pierde.
+        function fotoReducir(dataUrl) {
+            return new Promise(resolve => {
+                try {
+                    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) { resolve(dataUrl); return; }
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            const w = img.naturalWidth, h = img.naturalHeight;
+                            if (!w || !h) { resolve(dataUrl); return; }
+                            const escala = Math.min(1, FOTO_MAX_PX / Math.max(w, h));
+                            if (escala === 1 && dataUrl.startsWith('data:image/jpeg')) { resolve(dataUrl); return; }   // ya es liviana
+                            const c = document.createElement('canvas');
+                            c.width = Math.max(1, Math.round(w * escala));
+                            c.height = Math.max(1, Math.round(h * escala));
+                            const x = c.getContext('2d');
+                            x.fillStyle = '#ffffff';   // una captura PNG con transparencia no queda con fondo negro
+                            x.fillRect(0, 0, c.width, c.height);
+                            x.drawImage(img, 0, 0, c.width, c.height);
+                            const nueva = c.toDataURL('image/jpeg', FOTO_CALIDAD);
+                            c.width = c.height = 0;   // libera la memoria del lienzo
+                            resolve(nueva.startsWith('data:image/jpeg') && nueva.length < dataUrl.length ? nueva : dataUrl);
+                        } catch (e) { console.warn('No se pudo reducir la foto:', e); resolve(dataUrl); }
+                    };
+                    img.onerror = () => resolve(dataUrl);
+                    img.src = dataUrl;
+                } catch (e) { resolve(dataUrl); }
+            });
+        }
+
+        // La foto ya quedó guardada (la original) y el botón en ✅. Al terminar de reducirla se cambia SOLO si sigue
+        // siendo la misma foto del mismo formulario: si ya se agregó el pago, se limpió o se tomó otra, no se toca.
+        function fotoAligerar(tipo, original) {
+            const fotos = capturedPhotos;
+            return fotoReducir(original).then(liviana => {
+                if (liviana !== original && capturedPhotos === fotos && fotos[tipo] === original) fotos[tipo] = liviana;
+            }).catch(() => {});
+        }
+
         function abrirCamara() {
-            document.getElementById('camera-modal').classList.add('active');
-            navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+            const modal = document.getElementById('camera-modal');
+            modal.classList.add('active');
+            const intento = ++camaraIntento;
+            const basico = { video: { facingMode: 'environment' } };
+            // Tanda C: para fotos se pide más resolución (ideal: el celular da la que pueda); el OCR sigue como antes.
+            // Si el celular no abre la cámara así, se vuelve a pedir como antes (salvo que se haya negado el permiso).
+            const pedido = currentPhotoType === '__ocr__' ? basico
+                : { video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } } };
+            navigator.mediaDevices.getUserMedia(pedido)
+                .catch(err => {
+                    if (pedido === basico || (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError'))) throw err;
+                    console.warn('La cámara no abrió con más resolución; se abre como antes:', err);
+                    return navigator.mediaDevices.getUserMedia(basico);
+                })
                 .then(stream => {
+                    if (intento !== camaraIntento || !modal.classList.contains('active')) {   // la cerraron mientras abría
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
+                    }
                     cameraStream = stream;
                     const video = document.getElementById('camera-video');
                     video.srcObject = stream;
@@ -5699,10 +5871,13 @@
             const video = document.getElementById('camera-video');
             const canvas = document.getElementById('camera-canvas');
             const context = canvas.getContext('2d');
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            // Tanda C: las fotos salen de máx. FOTO_MAX_PX por lado; la del OCR, del tamaño de la cámara (como antes).
+            const ocr = currentPhotoType === '__ocr__';
+            const escala = ocr ? 1 : Math.min(1, FOTO_MAX_PX / Math.max(video.videoWidth || 1, video.videoHeight || 1));
+            canvas.width = Math.round(video.videoWidth * escala);
+            canvas.height = Math.round(video.videoHeight * escala);
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL('image/jpeg', ocr ? 0.85 : FOTO_CALIDAD);
 
             // CAMBIO #1: si es modo OCR, procesar la imagen con Tesseract
             if (currentPhotoType === '__ocr__') {
@@ -5759,6 +5934,9 @@
                 }).catch(() => {
                     document.getElementById('scanner-modal').classList.remove('active');
                 });
+            } else {
+                // Tanda C: todavía cargaba el escáner (antes no había forma de cerrarlo sin la librería)
+                document.getElementById('scanner-modal').classList.remove('active');
             }
         }
 
@@ -5909,26 +6087,32 @@
                 await colaAgregar(pasos);
                 consecutivo = numero + 1;
                 if (jsonId) mostrarToast('☁️ Remisión guardada, subiendo fotos y registros...');
-                await colaProcesar({ forzar: true, esperar: true, grupo: docName });
+                // Tanda C: se espera la cola de ESTA remisión como máximo REM_ESPERA_COLA_MS (antes, todo: con 3 fotos y
+                // poca señal eran 10-30 s con el botón en "Guardando…"). Lo que siga subiendo se muestra en la caja azul
+                // como "⏳ Subiendo…" y se repinta al terminar. Es el mismo colaProcesar de siempre (no se repite nada).
+                const colaGuardado = colaProcesar({ forzar: true, esperar: true, grupo: docName })
+                    .catch(e => console.error('Cola de la remisión:', e));
+                const colaATiempo = await Promise.race([
+                    colaGuardado.then(() => true),
+                    new Promise(r => setTimeout(() => r(false), REM_ESPERA_COLA_MS))
+                ]);
                 const pendientes = await colaPendientesDe(docName);
-                if (pendientes.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                if (colaATiempo && pendientes.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
 
-                // Contadores de frecuencia (no van a la cola: al repetirse sumarían dos veces). No frenan la venta.
+                // Contadores de frecuencia (no van a la cola: al repetirse sumarían dos veces). Tanda C: se calculan aquí
+                // (antes de limpiar) y se escriben después de mostrar la ventana, uno tras otro (remisionContadores).
+                let prestadoresUsados = [], accCodigosUsados = [];
                 try {
-                    const prestadoresUsados = [...new Set(
+                    prestadoresUsados = [...new Set(
                         currentItems
                             .filter(i => i.estado === 'prestado' && i.prestadoPor)
                             .map(i => i.prestadoPor)
                     )];
-                    for (const nombrePrestador of prestadoresUsados) {
-                        await prestadoresIncrementarFrecuencia(nombrePrestador);
-                    }
                     // Popularidad de accesorios: +1 por cada accesorio usado en esta remisión
-                    const accCodigosUsados = currentItems
+                    accCodigosUsados = currentItems
                         .filter(i => i.tipo === 'accesorio' && i.codigo)
                         .map(i => i.codigo);
-                    await accIncrementarPopularidad(accCodigosUsados);
-                } catch (e) { console.error('Error actualizando frecuencias:', e); }
+                } catch (e) { console.error('Error calculando frecuencias:', e); }
 
                 // Guardar datos para el modal antes de limpiar
                 const modalItems = [...currentItems];
@@ -5961,9 +6145,24 @@
                     document.getElementById('success-items').innerHTML = modalItems.map(item => `<li>${escHtml(item.descripcion)}</li>`).join('');
                     document.getElementById('success-total').textContent = formatMoney(modalPayments.reduce((sum, p) => sum + p.amount, 0));
                 }
-                colaPintarCaja('success-cola', 'success-drive-texto', pendientes, docName);
+                colaPintarCaja('success-cola', 'success-drive-texto', pendientes, docName, !colaATiempo && pendientes.length > 0);
                 try { compPrepararModal(); } catch (e) { console.error('Comprobante:', e); }   // nunca frena la venta
                 document.getElementById('success-modal').classList.add('show');
+                remisionContadores(prestadoresUsados, accCodigosUsados);
+                if (!colaATiempo) {
+                    // Cuando la cola de esta remisión termina: reintento a los 3 s si quedó algo (como antes) y se repinta
+                    // la caja solo si la ventana sigue mostrando ESTA remisión.
+                    colaGuardado.then(async () => {
+                        try {
+                            const quedan = await colaPendientesDe(docName);
+                            if (quedan.length) setTimeout(() => colaProcesar({ forzar: true }), 3000);
+                            const modal = document.getElementById('success-modal');
+                            if (modal.classList.contains('show') && document.getElementById('success-doc-number').textContent === numeroFormateado) {
+                                colaPintarCaja('success-cola', 'success-drive-texto', quedan, docName);
+                            }
+                        } catch (e) { console.error('Repintar la caja de la cola:', e); }
+                    });
+                }
 
             } catch (error) {
                 console.error('Error guardando documento:', error);
@@ -5982,6 +6181,22 @@
                 remisionGuardando = false;
                 if (btnGuardar) { btnGuardar.disabled = false; btnGuardar.innerHTML = textoBtn; }
             }
+        }
+
+        // Tanda C: tope de espera de la cola al guardar una remisión (ver guardarDocumento).
+        const REM_ESPERA_COLA_MS = 3000;
+        let remisionContadoresCadena = Promise.resolve();
+
+        // Frecuencia de prestadores y popularidad de accesorios, sin frenar la venta y uno tras otro (dos ventas
+        // seguidas no escriben el mismo archivo a la vez). Si algo falla solo queda en la consola, como antes.
+        function remisionContadores(prestadores, codigos) {
+            remisionContadoresCadena = remisionContadoresCadena.then(async () => {
+                try {
+                    for (const nombrePrestador of prestadores || []) await prestadoresIncrementarFrecuencia(nombrePrestador);
+                    await accIncrementarPopularidad(codigos || []);
+                } catch (e) { console.error('Error actualizando frecuencias:', e); }
+            });
+            return remisionContadoresCadena;
         }
 
         // Fotos de los pagos de una remisión, como pasos de la cola: tipo de foto → [carpeta, nombre, texto].
@@ -10140,8 +10355,10 @@
             const container = document.getElementById('inv-solicitudes-container');
             container.innerHTML = '<p style="text-align:center; color:var(--gray-500);">⏳ Cargando...</p>';
             try {
+                // Tanda C: sin las fotos (BajaInv-NNNN-Foto.jpg): antes se descargaba cada foto (MB) para intentar leerla
+                // como JSON y se descartaba; además ocupaban el cupo de 200. Los JSON viejos sin tipo declarado siguen.
                 const r = await gapi.client.drive.files.list({
-                    q: `'${FOLDER_IDS.gastos}' in parents and trashed=false and name contains 'BajaInv-'`,
+                    q: `'${FOLDER_IDS.gastos}' in parents and trashed=false and name contains 'BajaInv-' and mimeType != 'image/jpeg'`,
                     fields: 'files(id,name)', orderBy: 'name desc', pageSize: 200
                 });
                 const archivos = r.result.files || [];
@@ -10489,7 +10706,8 @@
                     const pendientes = [...enDrive.entries()].filter(([nombre, f]) => {
                         const r = bsqIndice.get(nombre);
                         return !r || r.fileId !== f.id || r.modificado !== (f.modifiedTime || '');
-                    }).map(([, f]) => f);
+                    }).sort(([a], [b]) => parseInt(b.slice(9), 10) - parseInt(a.slice(9), 10))   // Tanda C: primero las más nuevas
+                      .map(([, f]) => f);
 
                     // Descargar de a varios a la vez; guardar en el celular por lotes.
                     let i = 0, hechos = 0, fallos = 0, sinSesion = false;
@@ -12533,24 +12751,32 @@
             maybeEnableButtons();
             let retries = 0;
             const maxRetries = 10;
-            const checkAndInit = setInterval(() => {
-                retries++;
-                if (typeof gapi !== 'undefined' && typeof google !== 'undefined' && google.accounts) {
-                    clearInterval(checkAndInit);
-                    gapiLoaded();
-                    gisLoaded();
-                } else if (retries >= maxRetries) {
-                    clearInterval(checkAndInit);
-                    document.getElementById('google-signin-button').innerHTML = `
-                        <div style="padding: 1rem; color: var(--danger); text-align: center;">
-                            ❌ No se pudo cargar Google API<br>
-                            <small>Verifica tu conexión a internet</small><br>
-                            <button class="btn btn-secondary" onclick="location.reload()" style="margin-top: 1rem;">
-                                Reintentar
-                            </button>
-                        </div>`;
-                }
-            }, 500);
+            // Tanda C: se revisa enseguida (antes se esperaba 0,5 s aunque Google ya hubiera cargado) y solo si falta
+            // se repite cada 0,5 s, hasta 10 veces como antes.
+            const googleListo = () => typeof gapi !== 'undefined' && typeof google !== 'undefined' && google.accounts;
+            if (googleListo()) {
+                gapiLoaded();
+                gisLoaded();
+            } else {
+                const checkAndInit = setInterval(() => {
+                    retries++;
+                    if (googleListo()) {
+                        clearInterval(checkAndInit);
+                        gapiLoaded();
+                        gisLoaded();
+                    } else if (retries >= maxRetries) {
+                        clearInterval(checkAndInit);
+                        document.getElementById('google-signin-button').innerHTML = `
+                            <div style="padding: 1rem; color: var(--danger); text-align: center;">
+                                ❌ No se pudo cargar Google API<br>
+                                <small>Verifica tu conexión a internet</small><br>
+                                <button class="btn btn-secondary" onclick="location.reload()" style="margin-top: 1rem;">
+                                    Reintentar
+                                </button>
+                            </div>`;
+                    }
+                }, 500);
+            }
             actualizarFecha();
             setInterval(actualizarFecha, 30000);   // sin segundos, basta cada 30 s
         });
