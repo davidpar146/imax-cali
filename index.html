@@ -23,13 +23,15 @@
         :root {
             --primary: #2563eb;
             --primary-dark: #1d4ed8;
-            --success: #16a34a;
+            --success: #15803d;   /* antes #16a34a: blanco encima no llegaba a 4,5:1 (AA) */
             --warning: #ea580c;
             --danger: #dc2626;
             --gray-50: #f9fafb;
             --gray-100: #f3f4f6;
             --gray-200: #e5e7eb;
             --gray-300: #d1d5db;
+            --gray-400: #9ca3af;   /* faltaban: se usaban en 100+ lugares y salían oscuros (Tanda A) */
+            --gray-500: #6b7280;
             --gray-600: #4b5563;
             --gray-700: #374151;
             --gray-800: #1f2937;
@@ -230,7 +232,7 @@
         .success-modal.show { display: flex; }
         .success-content {
             background: white; padding: 2rem; border-radius: 16px;
-            text-align: center; max-width: 400px; animation: bounce 0.5s;
+            text-align: center; max-width: 400px;   /* sin el rebote (animation: bounce) desde la Tanda A */
         }
         @keyframes bounce {
             0%, 100% { transform: translateY(0); }
@@ -677,11 +679,11 @@
 
         /* Estado de botón procesando (pago prestadores) */
         .btn-procesando {
-            background: var(--gray-400) !important;
+            background: var(--gray-600) !important;   /* antes --gray-400, que no existía: quedaba transparente */
             position: relative;
         }
         /* ===== Equipos: vista en cajas por generación y capacidad (todo con prefijo eq-) =====
-           Nota: --gray-400/--gray-500 no están en :root, por eso llevan valor de respaldo. */
+           Nota: --gray-400/--gray-500 ya están en :root; los valores de respaldo quedan por si acaso. */
 
         /* Chips de estado (filtros) */
         .eq-filtro {
@@ -886,7 +888,7 @@
         .comp-logo { max-height: 88px; max-width: 180px; object-fit: contain; }
         .comp-negocio { font-weight: 800; font-size: 1.1rem; letter-spacing: 0.03em; color: var(--gray-800); }
         .comp-tel { font-size: 0.875rem; color: var(--gray-600); }
-        .comp-btn-whatsapp { width: 100%; margin-top: 1rem; background: #25D366; color: white; font-weight: 700; }
+        .comp-btn-whatsapp { width: 100%; margin-top: 1rem; background: #25D366; color: #0b3d1f; font-weight: 700; }   /* texto oscuro: blanco sobre este verde no se leía bien */
         .comp-btn-whatsapp:active { background: #1ebe5a; }
         .comp-nota { font-size: 0.8rem; color: var(--gray-500); margin-top: 0.35rem; }
         /* Fase 4: Buscar Remisión (bsq-) y Resumen del día (res-) */
@@ -964,6 +966,72 @@
             .header .drive-status { padding: 0.35rem 0.7rem; font-size: 0.78rem; gap: 0.35rem; }
             .header .btn-menu { padding: 0.4rem 0.7rem; font-size: 0.82rem; }
         }
+        /* ===== Tanda A (vista): base, avisos, menú, encabezado y botones ===== */
+        /* La letra de la app también en campos y botones (el textarea salía en monoespaciada y los inputs en Arial). */
+        button, input, select, textarea { font-family: inherit; }
+        .toggle-btn { font-size: 0.95rem; }
+        .form-group select { background-color: white; }   /* los "Seleccione..." grises parecían deshabilitados */
+        .campo { padding: 0.6rem 0.75rem; border: 2px solid var(--gray-200); border-radius: 8px; font-size: 1rem; background: white; color: var(--gray-800); min-width: 0; }
+        .campo:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        /* En computador los módulos no se estiran a todo el ancho (Equipos sí, por sus cajas). */
+        @media (min-width: 900px) { .container:not(#modulo-equipos) { max-width: 760px; margin: 0 auto; } }
+
+        /* Toast: oculto de verdad (antes asomaba una franja negra abajo) y sin robar toques. Va encima de las ventanas
+           de "guardado" y de los modales (1000-2000), y debajo de las preguntas (val-confirm 2500), del aviso de
+           sesión (3000) y del ingreso. Borde de color según el aviso (mostrarToast → toastTipo). */
+        .toast { visibility: hidden; pointer-events: none; transform: translateY(calc(100% + 3rem));
+                 transition: transform 0.3s, visibility 0s linear 0.3s; z-index: 2400; max-width: 480px; margin: 0 auto; }
+        .toast.show { visibility: visible; transform: none; transition: transform 0.3s; }
+        .toast.toast-ok { border-left: 5px solid #22c55e; }
+        .toast.toast-error { border-left: 5px solid #f87171; }
+        .toast.toast-aviso { border-left: 5px solid #fbbf24; }
+        /* Lo que falta, escrito debajo del campo (valMarcarCampo): se ve aunque el teclado tape el toast. */
+        .val-msg { color: var(--danger); font-size: 0.8rem; font-weight: 600; margin-top: 0.3rem; line-height: 1.35; text-align: left; }
+
+        /* Menú ⚙️ Módulos: cabe en celulares bajos (se desplaza por dentro) y va agrupado. */
+        .dropdown-menu { max-height: calc(100vh - 8rem); max-height: calc(100dvh - 8rem); overflow-y: auto; overscroll-behavior: contain; min-width: 240px; }
+        /* Sombra arriba / abajo solo cuando hay más opciones por ese lado (fondo "local" que tapa la sombra en los
+           extremos); por eso los botones van sin fondo propio. Si el navegador no lo soporta, no se ve y nada cambia. */
+        .dropdown-menu {
+            background:
+                linear-gradient(white 30%, rgba(255,255,255,0)) center top,
+                linear-gradient(rgba(255,255,255,0), white 70%) center bottom,
+                radial-gradient(farthest-side at 50% 0, rgba(0,0,0,0.2), rgba(0,0,0,0)) center top,
+                radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,0.2), rgba(0,0,0,0)) center bottom;
+            background-color: white; background-repeat: no-repeat;
+            background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px;
+            background-attachment: local, local, scroll, scroll;
+        }
+        .dropdown-menu .menu-item { background-color: transparent; }
+        .dropdown-menu .menu-item:hover { background-color: var(--gray-50); }
+        .dropdown-menu .menu-item.active { background-color: var(--primary); }
+        .menu-grupo { padding: 0.55rem 1rem 0.2rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gray-500); }
+        .menu-item.menu-peligro { color: var(--danger); }
+        .btn-menu { min-height: 40px; }
+
+        /* Encabezado: logo + nombre del negocio, y debajo el módulo en que se está (negocioPintarModulo).
+           Se conserva la rejilla de 2 columnas; nada en position: absolute. */
+        .header h1 { display: flex; align-items: center; gap: 0.5rem; }
+        .header h1 > span { min-width: 0; }
+        .header-logo { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
+        .header .subtitle { font-weight: 600; }
+        .header.header-con-logo .subtitle { padding-left: calc(34px + 0.5rem); }
+        @media (max-width: 480px) {
+            .header { row-gap: 0.35rem; }
+            .header-logo { width: 30px; height: 30px; }
+            .header.header-con-logo .subtitle { padding-left: calc(30px + 0.5rem); }
+        }
+
+        /* Botones: lo destructivo en rojo y tamaños cómodos para el dedo (≈ 40 px, como Equipos). */
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-danger:active { background: #b91c1c; transform: scale(0.98); }
+        .btn-icon, .modal-close { width: 40px; height: 40px; flex-shrink: 0; }
+        .acc-del { width: 36px; height: 36px; flex-shrink: 0; }
+        .item-actions { gap: 0.75rem; }
+        .damage-type-btn, .destino-btn { min-height: 40px; }
+        /* En los chips y pestañas (algunos son div) se sube el relleno: así el texto queda centrado. */
+        .prest-chip, .acc-tab { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+        .rec-btn { padding-top: 0.65rem; padding-bottom: 0.65rem; }
     </style>
 </head>
 <body>
@@ -971,15 +1039,15 @@
     <div id="login-screen" class="login-screen">
         <div class="login-box">
             <img class="negocio-logo sesion-logo-login" alt="" style="display:none;">
-            <h1>🔐 Sistema de Remisiones <span class="negocio-nombre"></span></h1>
-            <p>Inicia sesión con Google Drive para comenzar</p>
+            <h1><span class="negocio-nombre"></span></h1>
+            <p>Remisiones, mantenimientos, garantías e inventario</p>
             <div id="google-signin-button">
                 <div style="padding: 1rem; color: var(--gray-600); text-align: center;">
                     ⏳ Cargando Google Sign-In...
                 </div>
             </div>
             <p style="font-size: 0.875rem; color: var(--gray-500); margin-top: 1rem;">
-                Se subirán automáticamente todos los documentos y fotos a tu Google Drive
+                Entra con la cuenta de Google de la tienda. Los documentos y las fotos quedan en su Drive.
             </p>
             <!-- Fase 7: se muestra solo si el celular deja instalar la app y aún no está instalada (pwa…) -->
             <button type="button" id="pwa-btn-instalar-login" class="pwa-btn-instalar" style="display:none;" onclick="pwaInstalar()">📲 Instalar app</button>
@@ -987,8 +1055,9 @@
     </div>
 
     <div class="header">
-        <h1>📱 Sistema de Remisiones <span class="negocio-nombre"></span></h1>
-        <div class="subtitle">Gestión móvil con Google Drive + Sheets · v25</div>
+        <!-- Tanda A: logo + nombre del negocio; debajo, el módulo en que se está (negocioPintarModulo) -->
+        <h1><img class="negocio-logo header-logo" alt="" style="display:none;"><span class="negocio-nombre"></span></h1>
+        <div class="subtitle" id="negocio-modulo">Remisiones</div>
         <div id="drive-status" class="drive-status">
             <span id="status-icon">⚪</span>
             <span id="status-text">Desconectado</span>
@@ -998,18 +1067,24 @@
         <div class="menu-gestion">
             <button class="btn-menu" onclick="toggleMenu()">⚙️ Módulos ▼</button>
             <div id="dropdown-menu" class="dropdown-menu">
+                <!-- Tanda A: agrupado (los rótulos .menu-grupo no llevan .menu-item, así mostrarModulo no los toca);
+                     solo cambió el orden de los botones: los id y los onclick son los de siempre. -->
+                <div class="menu-grupo">Ventas</div>
                 <button class="menu-item active" id="menu-remisiones" onclick="mostrarModulo('remisiones')">📝 Remisiones</button>
-                <button class="menu-item" id="menu-mantenimientos" onclick="mostrarModulo('mantenimientos')">🔧 Mantenimientos</button>
-                <button class="menu-item" id="menu-garantias" onclick="mostrarModulo('garantias')">🔄 Garantías</button>
-                <button class="menu-item" id="menu-prestadores" onclick="mostrarModulo('prestadores')">💰 Pagar Prestadores</button>
-                <button class="menu-item" id="menu-ingresos" onclick="mostrarModulo('ingresos')">📥 Ingresos Pendientes</button>
-                <button class="menu-item" id="menu-gastos" onclick="mostrarModulo('gastos')">📦 Inventario</button>
-                <button class="menu-item" id="menu-gas-gastos" onclick="gasAbrir()">💸 Gastos</button>
-                <button class="menu-item" id="menu-equipos" onclick="mostrarModulo('equipos')">📱 Equipos</button>
                 <button class="menu-item" id="menu-buscar" onclick="mostrarModulo('buscar')">🔎 Buscar Remisión</button>
+                <button class="menu-item" id="menu-garantias" onclick="mostrarModulo('garantias')">🔄 Garantías</button>
+                <div class="menu-grupo">Servicio</div>
+                <button class="menu-item" id="menu-mantenimientos" onclick="mostrarModulo('mantenimientos')">🔧 Mantenimientos</button>
+                <div class="menu-grupo">Inventario</div>
+                <button class="menu-item" id="menu-equipos" onclick="mostrarModulo('equipos')">📱 Equipos</button>
+                <button class="menu-item" id="menu-gastos" onclick="mostrarModulo('gastos')">📦 Bajas de inventario</button>
+                <div class="menu-grupo">Caja</div>
+                <button class="menu-item" id="menu-ingresos" onclick="mostrarModulo('ingresos')">📥 Ingresos Pendientes</button>
+                <button class="menu-item" id="menu-prestadores" onclick="mostrarModulo('prestadores')">💰 Pagar Prestadores</button>
+                <button class="menu-item" id="menu-gas-gastos" onclick="gasAbrir()">💸 Gastos</button>
                 <button class="menu-item" id="menu-resumen" onclick="mostrarModulo('resumen')">📊 Resumen del día</button>
                 <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
-                <button class="menu-item" id="menu-anular" onclick="mostrarAnular()">❌ Anular Remisión</button>
+                <button class="menu-item menu-peligro" id="menu-anular" onclick="mostrarAnular()">❌ Anular Remisión</button>
                 <hr style="margin: 0.25rem 0; border-color: var(--gray-200);">
                 <!-- Fase 7: cuenta de Google de este celular, instalar la app y cerrar sesión -->
                 <div id="menu-cuenta" class="menu-cuenta" style="display:none;"></div>
@@ -1059,12 +1134,12 @@
 
         <!-- Consecutivo y Fecha -->
         <div class="card">
-            <div class="card-title">📄 Documento: Remisión</div>
+            <div class="card-title">📄 Remisión</div>
             <div class="doc-number-display">
-                <div class="doc-number-label">Consecutivo Automático</div>
+                <div class="doc-number-label">Número de remisión</div>
                 <div class="doc-number-value" id="doc-number-display">#0001</div>
                 <div style="font-size: 0.75rem; color: var(--gray-600); margin-top: 0.5rem;">
-                    ☁️ Sincronizado con Google Drive
+                    ☁️ El número se confirma con Drive al guardar
                 </div>
             </div>
             <div class="form-group">
@@ -1112,7 +1187,7 @@
             <div class="form-group">
                 <label>IMEI / Serie *</label>
                 <div class="input-with-button">
-                    <input type="text" id="item-imei" placeholder="351016864369465" oninput="eqRemisionImeiCambio()">
+                    <input type="text" id="item-imei" placeholder="15 dígitos o serie" oninput="eqRemisionImeiCambio()">
                     <button onclick="escanearCodigo()">📷</button>
                 </div>
                 <!-- Aviso del inventario de equipos (qué equipo es y si está disponible) -->
@@ -1267,7 +1342,7 @@
                 <div class="form-group">
                     <label>IMEI *</label>
                     <div class="input-with-button">
-                        <input type="text" id="retoma-imei" placeholder="351016864369465">
+                        <input type="text" id="retoma-imei" placeholder="15 dígitos">
                         <button onclick="escanearCodigoRetoma()">📷</button>
                     </div>
                 </div>
@@ -1312,7 +1387,7 @@
         </div>
 
         <button class="btn btn-success" id="btn-guardar-remision" onclick="guardarDocumento()">
-            ☁️ Guardar y Subir a Drive + Sheets
+            💾 Guardar remisión
         </button>
     </div>
 
@@ -1541,7 +1616,7 @@
                 <div class="form-group">
                     <label>IMEI / Serie *</label>
                     <div class="input-with-button">
-                        <input type="text" id="mant-equipo-imei" placeholder="351016864369465">
+                        <input type="text" id="mant-equipo-imei" placeholder="15 dígitos o serie">
                         <button onclick="mantEscanearIMEI()">📷</button>
                     </div>
                 </div>
@@ -1672,7 +1747,7 @@
             </div>
 
             <button class="btn btn-success" id="mant-btn-guardar" onclick="mantGuardar()">
-                ☁️ Guardar Mantenimiento en Drive
+                💾 Guardar mantenimiento
             </button>
             </div><!-- /mant-form-cuerpo -->
         </div>
@@ -1819,7 +1894,7 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-entra-imei" placeholder="351016864369465">
+                    <input type="text" id="gar-entra-imei" placeholder="15 dígitos">
                     <button onclick="garEscanearIMEI('entra')">📷</button>
                 </div>
             </div>
@@ -1917,7 +1992,7 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-sale-imei" placeholder="351016864369465">
+                    <input type="text" id="gar-sale-imei" placeholder="15 dígitos">
                     <button onclick="garEscanearIMEI('sale')">📷</button>
                 </div>
             </div>
@@ -2027,7 +2102,7 @@
             </div>
             <div class="form-group">
                 <label>Clave de Seguridad *</label>
-                <input type="password" id="gar-auth-clave" placeholder="••••" maxlength="4" pattern="[0-9]*" inputmode="numeric">
+                <input type="password" id="gar-auth-clave" placeholder="4 dígitos" maxlength="4" pattern="[0-9]*" inputmode="numeric">
             </div>
             <div class="form-group">
                 <label>Nota de Autorización</label>
@@ -2224,7 +2299,7 @@
                     📸 Foto del Comprobante / SMS
                 </button>
                 <button class="btn btn-success" id="ing-btn-aplicar" onclick="ingAplicarPago()">
-                    ✅ Aplicar Pago y Actualizar Drive
+                    ✅ Aplicar pago
                 </button>
             </div>
         </div>
@@ -2236,14 +2311,14 @@
         <div id="gas-vista-gastos" style="display:none;">
             <div class="card" id="gas-ingreso">
                 <div class="card-title">💸 Gastos</div>
-                <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Se necesita el permiso <strong>registrar_gastos</strong> o de administrador.</p>
+                <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Solo para quien tiene permiso de Gastos o es administrador.</p>
                 <div class="form-group">
                     <label>Asesor</label>
                     <select id="gas-auth-asesor"><option value="">Seleccione...</option></select>
                 </div>
                 <div class="form-group">
                     <label>Clave *</label>
-                    <input type="password" id="gas-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+                    <input type="password" id="gas-auth-clave" placeholder="4 dígitos" maxlength="4" inputmode="numeric">
                 </div>
                 <button class="btn btn-primary" id="gas-btn-entrar" onclick="gasEntrar()">🔓 Entrar</button>
                 <div id="gas-ingreso-aviso" class="bsq-estado" style="margin-top:0.6rem;"></div>
@@ -2334,14 +2409,14 @@
                 <div class="card-title">👤 Registrado por</div>
                 <div id="gas-registrado-por" style="font-weight:600;"></div>
             </div>
-            <button class="btn btn-success" id="gas-btn-guardar" onclick="gasGuardar()">☁️ Guardar Gasto en Drive</button>
+            <button class="btn btn-success" id="gas-btn-guardar" onclick="gasGuardar()">💾 Guardar gasto</button>
         </div>
 
         <div id="gas-tab-content-lista" style="display:none;">
             <div class="card">
                 <div class="card-title">📋 Gastos y totales</div>
                 <div style="display:flex; gap:0.5rem; align-items:center; margin-bottom:0.75rem;">
-                    <select id="gas-filtro-mes" style="flex:1;" onchange="gasRenderLista()"></select>
+                    <select id="gas-filtro-mes" class="campo" style="flex:1;" onchange="gasRenderLista()"></select>
                     <button class="btn btn-secondary" id="gas-btn-actualizar" style="width:auto; padding:0.55rem 0.8rem; font-size:0.82rem;" onclick="gasCargarLista()">🔄</button>
                 </div>
                 <div id="gas-resumen-lista" style="margin-bottom:0.75rem;"></div>
@@ -2448,7 +2523,7 @@
                         </div>
                         <div class="form-group">
                             <label>Clave *</label>
-                            <input type="password" id="inv-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+                            <input type="password" id="inv-auth-clave" placeholder="4 dígitos" maxlength="4" inputmode="numeric">
                         </div>
                     </div>
                     <button class="btn btn-primary" onclick="invAutenticar()" style="padding:0.75rem;">🔐 Ingresar</button>
@@ -2515,14 +2590,14 @@
     <div class="container" id="modulo-resumen" style="display:none;">
         <div class="card" id="res-ingreso">
             <div class="card-title">📊 Resumen del día</div>
-            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Se necesita el permiso de administrador o <strong>ver_resumen</strong>.</p>
+            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Solo para quien tiene permiso de ver el resumen o es administrador.</p>
             <div class="form-group">
                 <label>Asesor</label>
                 <select id="res-auth-asesor"><option value="">Seleccione...</option></select>
             </div>
             <div class="form-group">
                 <label>Clave *</label>
-                <input type="password" id="res-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+                <input type="password" id="res-auth-clave" placeholder="4 dígitos" maxlength="4" inputmode="numeric">
             </div>
             <button class="btn btn-primary" id="res-btn-entrar" onclick="resEntrar()">🔓 Entrar</button>
         </div>
@@ -2534,7 +2609,7 @@
                 </div>
                 <div id="res-quien" class="bsq-estado" style="margin:0.35rem 0 0.75rem;"></div>
                 <div style="display:flex; gap:0.5rem; align-items:center;">
-                    <input type="date" id="res-fecha" style="flex:1;" onchange="resCalcular()">
+                    <input type="date" id="res-fecha" class="campo" style="flex:1;" onchange="resCalcular()">
                     <button class="btn btn-secondary" style="width:auto; padding:0.55rem 0.8rem; font-size:0.82rem;" onclick="resIrHoy()">Hoy</button>
                     <button class="btn btn-secondary" id="res-btn-actualizar" style="width:auto; padding:0.55rem 0.8rem; font-size:0.82rem;" onclick="resActualizar(true)">🔄</button>
                 </div>
@@ -2573,7 +2648,7 @@
             </div>
             <div class="form-group">
                 <label>Clave *</label>
-                <input type="password" id="eq-auth-clave" placeholder="••••" maxlength="4" inputmode="numeric">
+                <input type="password" id="eq-auth-clave" placeholder="4 dígitos" maxlength="4" inputmode="numeric">
             </div>
             <button class="btn btn-primary" onclick="eqAutenticar()">🔓 Entrar</button>
         </div>
@@ -2588,7 +2663,7 @@
             </div>
             <div class="form-group">
                 <label>IMEI *</label>
-                <input type="text" id="eq-f-imei" placeholder="351016864369465" inputmode="numeric">
+                <input type="text" id="eq-f-imei" placeholder="15 dígitos" inputmode="numeric">
             </div>
             <div class="form-row">
                 <div class="form-group">
@@ -2710,7 +2785,7 @@
             </div>
             <div style="display:flex; gap:0.5rem; margin-top:0.75rem;">
                 <button class="btn btn-success" onclick="invProcesarDecision('aprobada')" style="flex:1;">✅ Aprobar</button>
-                <button class="btn" onclick="invProcesarDecision('rechazada')" style="flex:1; background:var(--danger); color:white;">❌ Rechazar</button>
+                <button class="btn btn-danger" onclick="invProcesarDecision('rechazada')" style="flex:1;">❌ Rechazar</button>
             </div>
         </div>
     </div>
@@ -2731,12 +2806,12 @@
                     <button onclick="recargarAsesores()" style="padding: 0.75rem; border: none; background: var(--primary); color: white; border-radius: 8px; cursor: pointer;">🔄</button>
                 </div>
                 <div style="font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem;">
-                    Si no ves tu nombre, edita CLAVES-ASESORES.json en Drive y presiona 🔄
+                    Si no ves tu nombre, pídele al administrador que te agregue y toca 🔄
                 </div>
             </div>
             <div class="form-group">
                 <label>Número de Remisión *</label>
-                <input type="number" id="anulacion-numero" placeholder="1" min="1">
+                <input type="number" id="anulacion-numero" placeholder="Ej.: 125" min="1">
             </div>
             <div class="form-group">
                 <label>Motivo de Anulación *</label>
@@ -2744,12 +2819,12 @@
             </div>
             <div class="form-group">
                 <label>Tu Clave de Seguridad *</label>
-                <input type="password" id="anulacion-clave" placeholder="••••" maxlength="4" pattern="[0-9]*" inputmode="numeric">
+                <input type="password" id="anulacion-clave" placeholder="4 dígitos" maxlength="4" pattern="[0-9]*" inputmode="numeric">
                 <div style="font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem;">
                     Clave numérica de 4 dígitos
                 </div>
             </div>
-            <button class="btn btn-primary" id="anul-btn-anular" onclick="procesarAnulacion()" style="margin-top: 1rem;">❌ Anular Remisión</button>
+            <button class="btn btn-danger" id="anul-btn-anular" onclick="procesarAnulacion()" style="margin-top: 1rem;">❌ Anular Remisión</button>
             <button class="btn btn-secondary" onclick="cerrarAnulacion()" style="margin-top: 0.5rem;">Cancelar</button>
         </div>
     </div>
@@ -2800,6 +2875,8 @@
                 <li>Baja y toca <b>"Añadir a pantalla de inicio"</b>.</li>
                 <li>Toca <b>"Añadir"</b>. Queda el ícono azul junto a tus apps: ábrela siempre desde ahí.</li>
             </ol>
+            <!-- Tanda A: en iPhone la app instalada guarda sus datos aparte de Safari -->
+            <div class="anul-aviso" style="margin:0 0 1rem; font-size:0.85rem;">☁️ Antes de instalarla, revisa que en Safari no quede nada <b>por subir</b>: la app instalada no ve lo que quedó guardado en Safari (y pide entrar con Google una vez).</div>
             <button type="button" class="btn btn-primary" style="width:100%;" onclick="pwaCerrarIos()">Entendido</button>
         </div>
     </div>
@@ -2920,7 +2997,7 @@
 
         // Pone el nombre del negocio en el título y en los textos marcados (.negocio-nombre / .negocio-corto).
         function negocioAplicarTextos() {
-            document.title = `Sistema ${CONFIG_NEGOCIO.nombre}`;
+            document.title = CONFIG_NEGOCIO.nombre;   // negocioPintarModulo le antepone el módulo
             document.querySelectorAll('.negocio-nombre').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombre; });
             document.querySelectorAll('.negocio-corto').forEach(el => { el.textContent = CONFIG_NEGOCIO.nombreCorto; });
             // Logo (pantalla de ingreso y ventanas de "guardado"): solo si está definido en CONFIG_NEGOCIO.
@@ -2930,6 +3007,21 @@
                 else { el.removeAttribute('src'); el.style.display = 'none'; }
             });
             document.querySelectorAll('.exito-check').forEach(el => { el.style.display = CONFIG_NEGOCIO.logo ? 'none' : ''; });
+            // Encabezado: el subtítulo se corre bajo el nombre solo si hay logo a su izquierda.
+            const cab = document.querySelector('.header');
+            if (cab) cab.classList.toggle('header-con-logo', !!CONFIG_NEGOCIO.logo);
+        }
+
+        // Tanda A: el subtítulo del encabezado y la pestaña dicen en qué módulo se está ("Garantías · IMAX CALI").
+        // Sale del botón activo del menú, sin el emoji del comienzo. Lo llaman mostrarModulo y gasAbrir.
+        function negocioPintarModulo() {
+            try {
+                const activo = document.querySelector('#dropdown-menu .menu-item.active');
+                const modulo = activo ? activo.textContent.trim().replace(/^[^\p{L}]+/u, '') : '';
+                const el = document.getElementById('negocio-modulo');
+                if (el && modulo) el.textContent = modulo;
+                document.title = modulo ? `${modulo} · ${CONFIG_NEGOCIO.nombre}` : CONFIG_NEGOCIO.nombre;
+            } catch (e) { /* nunca frena el cambio de módulo */ }
         }
 
         // Arma el menú "Método de Pago" de Remisiones con CONFIG_NEGOCIO.mediosPago.
@@ -2945,6 +3037,7 @@
         }
 
         negocioAplicarTextos();
+        negocioPintarModulo();
         negocioLlenarMediosPago();
 
         const GOOGLE_CLIENT_ID = '1062513969238-55bbk6rf4h4opt4d6ev1dj05qi597c58.apps.googleusercontent.com';
@@ -3050,15 +3143,28 @@
             return `${dia}/${mes}/${anio}`;
         }
 
+        // Tanda A: cada aviso cancela el temporizador del anterior (antes uno de 8 s se apagaba a los 3 s si justo
+        // antes había salido otro) y lleva un borde de color según cómo empieza (toastTipo).
+        let toastTimer = null;
+
+        function toastTipo(mensaje) {
+            const m = String(mensaje || '');
+            if (m.startsWith('✅')) return 'toast-ok';
+            if (m.startsWith('❌')) return 'toast-error';
+            if (/^(⚠|🔐|⏳|📵)/u.test(m)) return 'toast-aviso';
+            return '';
+        }
+
         function mostrarToast(mensaje, duracionMs = 3000) {
             const toast = document.getElementById('toast');
             toast.textContent = mensaje;
+            toast.classList.remove('long', 'toast-ok', 'toast-error', 'toast-aviso');
+            const tipo = toastTipo(mensaje);
+            if (tipo) toast.classList.add(tipo);
+            if (String(mensaje).length > 60) toast.classList.add('long');
             toast.classList.add('show');
-            if (mensaje.length > 60) toast.classList.add('long');
-            setTimeout(() => {
-                toast.classList.remove('show');
-                toast.classList.remove('long');
-            }, duracionMs);
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => { toast.classList.remove('show'); }, duracionMs);
         }
 
         // ============= GOOGLE API INIT =============
@@ -3138,7 +3244,7 @@
             await cargarClavesAsesores();
             await prestadoresCargarLista();  // CAMBIO #2: cargar lista de prestadores
             await accCargarPopularidad();     // Popularidad de accesorios (para el modo contraído)
-            mostrarToast('✅ Conectado a Google Drive + Sheets');
+            mostrarToast('✅ Conectado');
             await borradorRevisarAlEntrar();  // ¿quedó una remisión sin terminar en este celular?
             colaAlEntrar();                   // sube lo que quedó pendiente (sin frenar la pantalla)
         }
@@ -3315,7 +3421,7 @@
                 </ul>
                 <div style="margin-top:0.5rem;">Los demás celulares siguen conectados. Para volver a entrar se toca "Continuar con Google" y se elige la cuenta.</div>
                 ${pendientes ? `<div class="anul-aviso">☁️ Hay ${pendientes} paso(s) guardados sin subir: NO se borran. Se suben solos cuando se vuelva a entrar en este celular.</div>` : ''}`;
-            const si = await valConfirmar('🚪 ¿Cerrar la sesión de Google?', html, 'Sí, cerrar sesión', 'Cancelar');
+            const si = await valConfirmar('🚪 ¿Cerrar la sesión de Google?', html, 'Sí, cerrar sesión', 'Cancelar', true);
             if (!si) return;
             sesionCerrando = true;
             try { resCerrarSesion(true); } catch (e) { /* nunca frena la salida */ }
@@ -3976,13 +4082,23 @@
         window.addEventListener('online', () => colaProcesar({ forzar: true }));
         document.addEventListener('visibilitychange', () => { if (!document.hidden) colaProcesar(); });
 
+        // Tanda A: fecha corta en hora de Colombia ("23 dic 2026, 4:13 p. m."); antes se cortaba y corrían los segundos.
+        // Se arma por partes para que no salga "23 de dic de 2026" (no cabía a 320 px). Solo se muestra: al guardar,
+        // la fecha sale de fechaLocalISO().
         function actualizarFecha() {
-            const ahora = new Date();
             const opciones = {
-                year: 'numeric', month: 'long', day: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit'
+                day: 'numeric', month: 'short', year: 'numeric',
+                hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota'
             };
-            document.getElementById('fecha-display').value = ahora.toLocaleDateString('es-CO', opciones);
+            let texto;
+            try {
+                const p = {};
+                new Intl.DateTimeFormat('es-CO', opciones).formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+                texto = `${p.day} ${String(p.month || '').replace('.', '')} ${p.year}, ${p.hour}:${p.minute} ${p.dayPeriod || ''}`.trim();
+            } catch (e) {
+                texto = new Date().toLocaleString('es-CO', opciones);
+            }
+            document.getElementById('fecha-display').value = texto;
         }
 
         function actualizarNumeroDocumento() {
@@ -4414,27 +4530,57 @@
             if (!el) return;
             const esCampo = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
             el.classList.add('val-error');
+            const msg = valPonerMensaje(el, id, mensaje);   // Tanda A: el mensaje queda también debajo del campo
             el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             if (esCampo) {
                 setTimeout(() => { try { el.focus({ preventScroll: true }); } catch (e) {} }, 400);
                 const quitar = () => {
                     el.classList.remove('val-error');
+                    if (msg) msg.remove();
                     el.removeEventListener('input', quitar);
                     el.removeEventListener('change', quitar);
                 };
                 el.addEventListener('input', quitar);
                 el.addEventListener('change', quitar);
             } else {
-                setTimeout(() => el.classList.remove('val-error'), 4000);
+                setTimeout(() => { el.classList.remove('val-error'); if (msg) msg.remove(); }, 4000);
             }
         }
 
+        // Mensaje en rojo debajo del campo (con textContent, nunca HTML). Va después de la fila del campo si este está
+        // dentro de una fila flex/grid (📷, 🔄, ＋ Agregar), para no desarmarla. Uno solo por campo (data-val-de).
+        function valPonerMensaje(el, id, mensaje) {
+            try {
+                let ancla = el;
+                for (let i = 0; i < 3 && ancla.parentElement; i++) {
+                    const padre = ancla.parentElement;
+                    if (padre.classList.contains('form-group') || padre.classList.contains('card') || padre.classList.contains('modal-content')) break;
+                    if (!/flex|grid/.test(getComputedStyle(padre).display)) break;
+                    ancla = padre;
+                }
+                let msg = ancla.nextElementSibling;
+                if (!(msg && msg.classList.contains('val-msg') && msg.dataset.valDe === id)) {
+                    msg = document.createElement('div');
+                    msg.className = 'val-msg';
+                    msg.dataset.valDe = id;
+                    ancla.insertAdjacentElement('afterend', msg);
+                }
+                msg.textContent = '⚠️ ' + mensaje;
+                return msg;
+            } catch (e) { return null; }   // nunca frena la validación
+        }
+
         // texto puede llevar HTML: quien llama escapa los datos con escHtml.
-        function valConfirmar(titulo, texto, textoSi = 'Seguir así', textoNo = 'Corregir') {
+        // peligro = true (Tanda A): el botón "Sí" sale en rojo (anular, cerrar sesión, quitar). Se vuelve a poner en
+        // cada llamada, así la pregunta siguiente no queda roja.
+        function valConfirmar(titulo, texto, textoSi = 'Seguir así', textoNo = 'Corregir', peligro = false) {
             if (valResolver) valResponder(false);
             document.getElementById('val-confirm-titulo').textContent = titulo;
             document.getElementById('val-confirm-texto').innerHTML = texto;
-            document.getElementById('val-confirm-si').textContent = textoSi;
+            const btnSi = document.getElementById('val-confirm-si');
+            btnSi.textContent = textoSi;
+            btnSi.classList.toggle('btn-danger', !!peligro);
+            btnSi.classList.toggle('btn-primary', !peligro);
             document.getElementById('val-confirm-no').textContent = textoNo;
             document.getElementById('val-confirm-modal').classList.add('active');
             return new Promise(resolve => { valResolver = resolve; });
@@ -4813,7 +4959,7 @@
             }
             const prestadoPor = document.getElementById('item-prestado-por').value.trim();
             if (currentEstado === 'prestado' && !prestadoPor) {
-                mostrarToast('⚠️ Selecciona quién presta el equipo');
+                valMarcarCampo('prest-chips-list', 'Selecciona quién presta el equipo');
                 return;
             }
             // IMEI de 15 dígitos + Luhn: si no pasa se pregunta y se deja seguir (al editar, solo si cambió).
@@ -4926,7 +5072,7 @@
             document.getElementById('estado-prestado').classList.remove('active');
             document.getElementById('estado-warning').style.display = 'none';
             const btnAgregar = document.querySelector('button[onclick="agregarItem()"]');
-            if (btnAgregar) btnAgregar.innerHTML = '➕ Agregar Ítem';
+            if (btnAgregar) btnAgregar.innerHTML = '➕ Agregar Dispositivo';   // el mismo texto del HTML
         }
 
         // === Listeners para método de pago (cambia formularios visibles) ===
@@ -5091,14 +5237,15 @@
             if (method === 'retoma') {
                 const retomaCant = parseInt(document.getElementById('retoma-cantidad').value) || 1;
                 amount = retomaCant * parsearValor(document.getElementById('retoma-valor').value);
-                if (amount <= 0) { mostrarToast('⚠️ Ingrese el valor del equipo en retoma'); return; }
+                if (amount <= 0) { valMarcarCampo('retoma-valor', 'Ingrese el valor del equipo en retoma'); return; }
             }
-            if (!method || amount <= 0) { mostrarToast('⚠️ Complete los datos del pago'); return; }
+            if (!method) { valMarcarCampo('payment-method', 'Elige el método de pago'); return; }
+            if (amount <= 0) { valMarcarCampo('payment-amount', 'Falta el monto del pago'); return; }
             if ((method === 'transferencia' || method === 'coordinadora') && !reference) {
                 mostrarToast('⚠️ Debe ingresar el banco'); return;
             }
             if ((PAGOS_SOLO_FOTO.includes(method) || method === 'transferencia' || method === 'tarjeta' || method === 'gora' || method === 'coordinadora') && !capturedPhotos.soporte) {
-                mostrarToast('⚠️ Debe capturar foto del comprobante'); return;
+                valMarcarCampo('btn-soporte', 'Debe capturar foto del comprobante'); return;
             }
             if (method === 'credito') {
                 if (!capturedPhotos.cedulaFrontal || !capturedPhotos.cedulaPosterior || !capturedPhotos.contrato) {
@@ -5111,9 +5258,8 @@
                 }
             }
             if (method === 'retoma') {
-                if (!capturedPhotos.retomaCedulaFrontal || !capturedPhotos.retomaCedulaPosterior || !capturedPhotos.retomaContrato) {
-                    mostrarToast('⚠️ Debe capturar las 3 fotos para retoma'); return;
-                }
+                const falta = ['retomaCedulaFrontal', 'retomaCedulaPosterior', 'retomaContrato'].find(t => !capturedPhotos[t]);
+                if (falta) { valMarcarCampo('btn-' + falta, 'Debe capturar las 3 fotos para retoma'); return; }
             }
 
             const payment = { id: Date.now(), method, amount, reference, photos: { ...capturedPhotos } };
@@ -5136,8 +5282,8 @@
             // amount sigue siendo la base; el recargo se guarda aparte para contabilidad.
             if (recTieneRecargo(method)) {
                 const pctR = recPctDe(method);
-                if (!pctR) { mostrarToast(`⚠️ Elige el porcentaje del recargo (${recOpcionesTexto(method)})`); return; }
-                if (!recFormaActual) { mostrarToast('⚠️ Indica cómo se paga el recargo'); return; }
+                if (!pctR) { valMarcarCampo('recargo-section', `Elige el porcentaje del recargo (${recOpcionesTexto(method)})`); return; }
+                if (!recFormaActual) { valMarcarCampo('recargo-section', 'Indica cómo se paga el recargo'); return; }
                 payment.recargoPct = pctR;
                 payment.recargoMonto = Math.round(amount * pctR / 100);
                 payment.recargoForma = recFormaActual;
@@ -5226,8 +5372,20 @@
             }
         }
 
-        function eliminarPago(id) {
-            currentPayments = currentPayments.filter(pay => pay.id !== id);
+        // Tanda A: un pago con fotos (o una retoma) se pregunta antes de quitarlo: sus fotos se perderían de un toque.
+        async function eliminarPago(id) {
+            const pay = currentPayments.find(p => p.id === id);
+            if (!pay) return;
+            const conFotos = Object.keys(pay.photos || {}).length > 0 || !!pay.retomaItem;
+            if (conFotos) {
+                const nombre = (CONFIG_NEGOCIO.mediosPago.find(m => m.valor === pay.method) || {}).nombre || pay.method;
+                const si = await valConfirmar('🗑️ ¿Quitar este pago?',
+                    `<b>${escHtml(nombre)} · ${formatMoney(pay.amount)}</b>` +
+                    (pay.retomaItem ? `<br>Retoma: ${escHtml(pay.retomaItem.descripcion)}` : '') +
+                    '<br>Se pierden sus fotos: habría que tomarlas otra vez.', 'Quitar', 'Dejarlo', true);
+                if (!si) return;
+            }
+            currentPayments = currentPayments.filter(p => p.id !== id);
             actualizarListaPagos();
         }
 
@@ -6118,6 +6276,7 @@
             document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
             const btnActivo = document.getElementById(`menu-${modulo}`);
             if (btnActivo) btnActivo.classList.add('active');
+            negocioPintarModulo();   // Tanda A: el encabezado dice en qué módulo se está
             document.getElementById('dropdown-menu').classList.remove('show');
             window.scrollTo(0, 0);
         }
@@ -6314,7 +6473,7 @@
                     return;
                 }
                 if (!rev.archivo) { valMarcarCampo('anulacion-numero', `No existe la ${remDoc} en Drive`); return; }
-                if (!(await valConfirmar(`❌ ¿Anular la ${remDoc}?`, anulHtmlConfirmar(rev), 'Sí, anular', 'Cancelar'))) return;
+                if (!(await valConfirmar(`❌ ¿Anular la ${remDoc}?`, anulHtmlConfirmar(rev), 'Sí, anular', 'Cancelar', true))) return;
                 if (btn) btn.innerHTML = '⏳ Anulando... no cierres ni recargues';
 
                 const anular = rev.relacionados.filter(r => r.accion === 'anular');
@@ -8968,6 +9127,7 @@
             document.querySelectorAll('.menu-item').forEach(item => item.classList.remove('active'));
             const b = document.getElementById('menu-gas-gastos');
             if (b) b.classList.add('active');
+            negocioPintarModulo();   // mostrarModulo('gastos') lo dejó en "Bajas de inventario"
         }
 
         function gasMostrarTab(tab) {
@@ -9210,7 +9370,7 @@
             if (gasCategorias.length <= 1) { mostrarToast('⚠️ Debe quedar al menos una categoría'); return; }
             const si = await valConfirmar(`🗑️ ¿Quitar "${nombre}"?`,
                 'Deja de salir al registrar gastos. Los gastos ya guardados con esta categoría no cambian y siguen sumando en los totales.',
-                'Sí, quitar', 'Cancelar');
+                'Sí, quitar', 'Cancelar', true);
             if (!si) return;
             gasCatGuardando = true;
             try {
@@ -12078,7 +12238,7 @@
                 }
             }, 500);
             actualizarFecha();
-            setInterval(actualizarFecha, 1000);
+            setInterval(actualizarFecha, 30000);   // sin segundos, basta cada 30 s
         });
     </script>
 </body>

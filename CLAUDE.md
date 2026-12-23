@@ -102,7 +102,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   de la página: la pide con `cache: 'no-cache'` (siempre la versión publicada) y sin internet muestra "Sin conexión";
   Google, fotos y librerías pasan sin tocarse. **Nunca agregarle caché.** Botón 📲 Instalar app (`pwa-btn-instalar-login`
   y `menu-instalar`, `pwaActualizarBotones`): Android con el aviso del navegador (`beforeinstallprompt` →
-  `pwaAvisoInstalar`), iPhone con los pasos en `pwa-ios-modal` (z-index 3100, encima del ingreso); oculto si ya está
+  `pwaAvisoInstalar`), iPhone con los pasos en `pwa-ios-modal` (z-index 3100, encima del ingreso; avisa que la app
+  instalada no ve lo que quedó por subir en Safari: en iPhone guardan sus datos aparte); oculto si ya está
   instalada (`pwaEsInstalada`: `display-mode: standalone` o `navigator.standalone`).
 - **Cliente OAuth propio**: `GOOGLE_CLIENT_ID` pertenece al proyecto de Google Cloud **IMAX CALI**
   (ID `imax-cali`), ya no al heredado de Skadii. La app está en modo "Prueba": solo entran los
@@ -215,9 +216,14 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
     cola, desde la 2.ª novedad con `-N` en el nombre), `invProcesarDecision` (`invDecidiendo`; si ya fue decidida no la
     toca), `prestConfirmarPago` e `ingAplicarPago`. La lista compartida de prestadores se fusiona con la de Drive antes de
     guardarse (`prestadoresFusionarConDrive`) para no borrar lo que agregó otro celular.
-  - Validación (`val…`): `valMarcarCampo(id, mensaje)` dice qué falta, lo pinta en rojo (`.val-error`) y lleva la pantalla
-    hasta él; `valConfirmar(titulo, html, si, no)` → Promise<boolean> (modal `val-confirm-modal`) para preguntar sin
-    bloquear. `guardarDocumento` marca asesor / cliente / NIT / teléfono / ítems / pagos y, si los pagos no cuadran,
+  - Validación (`val…`): `valMarcarCampo(id, mensaje)` dice qué falta, lo pinta en rojo (`.val-error`), lo escribe debajo
+    del campo (`.val-msg` con `data-val-de`, vía `valPonerMensaje`: con `textContent`, después de la fila flex/grid del
+    campo, uno por campo; se quita junto con `.val-error`) y lleva la pantalla hasta él; `valConfirmar(titulo, html, si,
+    no, peligro)` → Promise<boolean> (modal `val-confirm-modal`) para preguntar sin bloquear; con `peligro = true` el
+    botón "Sí" sale rojo (`.btn-danger`; lo usan la anulación, cerrar sesión, quitar categoría y quitar un pago con
+    fotos) y se reinicia en cada llamada. `agregarPago` / `agregarItem` marcan el campo que falta (método, monto, valor
+    de la retoma, foto, recargo, prestador) en vez de un toast suelto. `eliminarPago` pregunta si el pago tiene fotos o
+    es retoma. `guardarDocumento` marca asesor / cliente / NIT / teléfono / ítems / pagos y, si los pagos no cuadran,
     pregunta "Falta $X" / "Los pagos superan…". IMEI de ítems y retomas (`agregarItem` / `agregarPago`, ahora async):
     se guardan sin espacios y si no tienen 15 dígitos o no pasan Luhn (`valImeiProblema`) se pregunta y se deja seguir.
     El OCR (`extraerIMEI`) toma el IMEI principal y usa solo lo que va antes de "IMEI2" en cada línea.
@@ -335,8 +341,8 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   no están abiertos, revisa la respuesta de Drive y, si una escritura falla, se detiene y dice cuánto falta.
   Botón `ing-btn-aplicar` bloqueado mientras aplica (`ingAplicando`).
 - **Gastos (Fase 8, `gas…`)**: menú `menu-gas-gastos` → `gasAbrir()` (pone `gasVista = 'gastos'`). Comparte el contenedor
-  `modulo-gastos` con Inventario: `gasInicializar` muestra `gas-vista-gastos` solo si se entró por `gasAbrir`; 📦 Inventario
-  sigue abriendo las bajas y ya no carga categorías ni número de gastos. Entrada con asesor + clave (`gasEntrar`; la lista
+  `modulo-gastos` con Inventario: `gasInicializar` muestra `gas-vista-gastos` solo si se entró por `gasAbrir`; 📦 Bajas de
+  inventario (`menu-gastos`, antes "📦 Inventario") sigue abriendo las bajas y ya no carga categorías ni número de gastos. Entrada con asesor + clave (`gasEntrar`; la lista
   solo trae a quien `tienePermiso(n, 'registrar_gastos')`, el administrador incluido, sin lista de respaldo). La sesión
   (`gasAsesor`) se cierra con 🔒 Salir, al ir a otro módulo (`mostrarModulo` llama `gasCerrarSesion(true)`) o tras
   `GAS_INACTIVO_MS` (5 min) en segundo plano, y borra lo pintado. Formato heredado de Skadii v25 sin renombrar campos:
@@ -407,4 +413,21 @@ Antes de declarar terminado cualquier ajuste a `index.html`, verificar:
 - Mantener el esquema visual existente (variables CSS `--primary`, `--success`, `--danger`, etc.).
 - Encabezado (`.header`): rejilla de 2 columnas (título y subtítulo | `drive-status` arriba y `menu-gestion` abajo), con
   letra más pequeña hasta 480 px. No volver a poner esas piezas con `position: absolute` (se montaban sobre el título).
+  Desde la Tanda A el `h1` lleva el logo (`img.negocio-logo.header-logo`, 34 / 30 px) y el nombre; el subtítulo
+  `negocio-modulo` dice el módulo en que se está y la pestaña "Garantías · IMAX CALI" (`negocioPintarModulo`: toma el
+  `.menu-item.active` sin el emoji; lo llaman `mostrarModulo` y `gasAbrir`). Mide 100 px a 320-390 (antes 107-129).
+- Menú ⚙️ Módulos: rótulos `.menu-grupo` (Ventas / Servicio / Inventario / Caja; **sin** la clase `.menu-item`, así
+  `mostrarModulo` no los toca), alto máximo con desplazamiento y sombra cuando hay más opciones, "Anular" en rojo
+  (`.menu-peligro`). Los ids y `onclick` de siempre; un módulo nuevo va con su `.menu-item` dentro de su grupo.
+- Base visual (Tanda A): `--gray-400` / `--gray-500` existen en `:root`; `--success` es #15803d (AA con blanco);
+  lo destructivo usa `.btn-danger`; botones y campos heredan la letra de la app; selects blancos; `.campo` para campos
+  sueltos fuera de `.form-group`; en computador (≥ 900 px) los `.container` miden 760 px salvo Equipos. Tamaños para el
+  dedo: ✏️ / × y × de ventanas 40 px, × de accesorio 36 px, chips / pestañas / recargo / daños / destino ≈ 40 px.
+- Toast (`mostrarToast(mensaje, ms)`, misma firma): oculto con `visibility` y `pointer-events: none` (antes asomaba una
+  franja negra), z-index 2400 (encima de las ventanas de éxito y modales, debajo de `val-confirm-modal` 2500, del aviso
+  de sesión y del ingreso), un solo temporizador (`toastTimer`: el aviso nuevo no se apaga con el del anterior) y borde
+  de color por el primer emoji (`toastTipo`: ✅ verde, ❌ rojo, ⚠️ ⏳ 🔐 📵 ámbar).
+- Textos que ve el asesor: sin "Drive + Sheets", nombres de archivos ni de permisos (`registrar_gastos`, `ver_resumen`);
+  botones "💾 Guardar remisión / mantenimiento / gasto"; la fecha de la remisión es corta y en hora de Colombia
+  (`actualizarFecha`, por partes, cada 30 s; solo se muestra). "Administradora" (Bajas) sigue igual hasta que David decida.
 - No introducir dependencias externas nuevas sin confirmar.
