@@ -19,9 +19,13 @@ y hoy es un proyecto **independiente**. Toda la aplicación vive en **`index.htm
 - **Repositorio**: `davidpar146/imax-cali`. Se publica con GitHub Pages en
   **https://davidpar146.github.io/imax-cali/** (se actualiza solo al mergear a `main`).
 - **App instalable (Fase 7)**: además de `index.html` el repositorio tiene `manifest.json`, `sw.js` (service worker
-  **sin caché a propósito**) e `icons/` (192, 512, maskable, apple-touch, favicon y `logo.png`, todos hechos del logo de
-  IMAX que mandó David el 22/12/2026; fondo azul claro `#90d5ff`). Si se cambian los íconos, subir el `?v=N` con que los
-  piden `manifest.json` y el `<head>` (hoy `?v=2`) para que los celulares tomen los nuevos.
+  **sin caché a propósito**) e `icons/` (192, 512, maskable, apple-touch, favicon, `logo.png` y `logo-marca.png`). Desde la
+  Tanda D salen del **logo oficial "iMax Mobile Technology"** que mandó David el 23/12/2026 (negro `#0f1714` y verdes
+  `#61b046` / `#128f55` / `#0a3d26` sobre blanco): `logo.png` es el logo completo con fondo transparente (640 px, 19 KB),
+  `logo-marca.png` solo "iMax" (encabezado), los íconos llevan "iMax" sobre blanco y el favicon "iM". Se generan con un
+  script de Python (recorte, fondo transparente y paleta con libimagequant solo al generarlos; la app no usa nada de eso).
+  Si se cambian los íconos, subir el `?v=N` con que los piden `manifest.json` y el `<head>` (hoy `?v=3`) para que los
+  celulares tomen los nuevos.
 
 ---
 
@@ -60,14 +64,14 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Módulo               | Prefijo JS / IDs | Qué hace |
 |----------------------|------------------|----------|
 | Remisiones           | (base) `item-`, `payment-`, `estado-` | Venta: consecutivo, ítems propios/prestados, pagos, fotos, OCR IMEI, código de barras |
-| Mantenimientos       | `mant…`          | Diagrama de daños sobre SVG del iPhone, firma, estados |
+| Mantenimientos       | `mant…`          | **Oculto del menú desde la Tanda D** (no hacen soporte técnico; el equipo en mantenimiento se lleva en Equipos). El código sigue |
 | Garantías / Cambios  | `gar…`           | Cambio de equipo, diferencia de precios, autorización por clave |
-| Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos |
+| Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D) |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin |
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle |
-| Resumen del día      | `res…`           | Cifras del día con clave + permiso `ver_resumen` / administrador |
+| Resumen del día      | `res…`           | Cifras del día; solo el administrador, con su clave (Tanda D) |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
 | Ingreso / App instalable | `sesion…`, `pwa…` | Entrar sin pedir la cuenta, Cerrar sesión de Google, 📲 Instalar app |
 
@@ -116,8 +120,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   correos agregados en Google Auth Platform → Público → Usuarios de prueba (máx. 100). Origen
   autorizado: `https://davidpar146.github.io`.
 - **Configuración del negocio (`CONFIG_NEGOCIO`)**: objeto al inicio del script con TODO valor fijo del negocio:
-  nombre (`nombre`, `nombreCorto`), logo (`icons/logo.png`: comprobante y pantalla de ingreso, `img.negocio-logo`) y
-  teléfono del comprobante (vacío hasta que David lo defina), hojas
+  nombre (`nombre`, `nombreCorto`), logo (`icons/logo.png`: comprobante y pantalla de ingreso, `img.negocio-logo`),
+  `logoEncabezado` (`icons/logo-marca.png`, solo "iMax": lo toma `img.header-logo`) y teléfono del comprobante (vacío
+  a propósito: David decidió que no va; el WhatsApp ya sale al número del cliente), hojas
   (`hojaRegistro`, `hojaInventario`), carpetas (`carpetas`), archivos (`archivos`), menú de pagos (`mediosPago`,
   lo arma `negocioLlenarMediosPago`), `pagosSoloFoto`, `financieras` (por medio: `empresa`, `plazoDias`, `recargo`,
   `recargoElegible`, `descontable`, `generaCobro`), `plazoCobroPorDefecto`, `prestadoresIniciales` y `accesorios`.
@@ -199,8 +204,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `bsq-detalle-modal` (`bsqAbrirDetalle`, también desde el Resumen) con 📄 Abrir en Drive y 📲 WhatsApp
   (`compEnviarWhatsApp`; oculto si está anulada). Fechas que se muestran / día de una remisión: `bsqFechaCorta` /
   `bsqDiaDe` (hora de Colombia, sirve para las viejas en UTC).
-- **Resumen del día (Fase 4, `res…`)**: menú `menu-resumen` → `modulo-resumen`. Entra con asesor + clave
-  (`resEntrar`; la lista solo trae a quien `tienePermiso(n, 'ver_resumen')`, el administrador incluido). Usa el índice
+- **Resumen del día (Fase 4, `res…`)**: menú `menu-resumen` → `modulo-resumen`. Entra con clave y **solo el
+  administrador** (Tanda D, decisión de David: `resEntrar` / `resPintarIngreso` usan `esAdministrador`; `ver_resumen` ya
+  no basta). Si la lista de asesores termina de cargar después de entrar, no vuelve a pedir la clave. Usa el índice
   de Buscar. `resDatosDelDia(dia)` (sin anuladas): ventas, vendido (`totalItems`), pagado (`totalPaid`; aparte lo que
   está en financieras con `generaCobro`), por cobrar (saldo de clientes), equipos / accesorios / obsequios, recargos,
   por medio y por asesor principal (barras `resHtmlBarras`), lista del día con anuladas tachadas y "Compartir por
@@ -218,7 +224,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `anulMarcarAnulado`, que relee el archivo y no escribe si ya recibió dinero, ya está anulado o no existe) → fila en la
   hoja (`agregarAnulacionExcel`) → `eqRevertirAnulacion`. Los que tienen dinero y las retomas NO se tocan: se listan
   para revisar a mano en `anul-resultado-modal`. Prestadores (solo `pendiente`) e Ingresos (`ingEstaAbierto`) ignoran
-  lo `anulado`. El permiso `anular_remisiones` todavía NO se exige (decisión pendiente de David): basta la clave.
+  lo `anulado`. **Solo el administrador anula** (Tanda D, decisión de David): la lista `anulacion-asesor`
+  (`actualizarDropdownAsesores`) trae solo a quien `esAdministrador(n)` (= `tienePermiso(n, 'administrador')`) y
+  `procesarAnulacion` lo vuelve a revisar después de la clave; `anular_remisiones` solo ya no basta.
 - **Remisión — que nada quede sin agregar (Tanda B, `remision…`)**: `guardarDocumento` llama `remisionSinAgregar()`
   (ítem en edición sin actualizar, dispositivo escrito, accesorio elegido `accSeleccionado`, pago con medio elegido) y,
   si hay algo, pregunta con `valConfirmar` "📝 Quedó algo sin agregar" (Guardar sin él / Revisar, que marca el campo);
@@ -283,9 +291,13 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
     Escáner y OCR (Tanda B): siempre dejan lo leído en el campo; `valMensajeLectura(texto, prefijo)` arma el aviso
     (✅ si es un IMEI válido; si no, "⚠️ Leí «…»: no parece un IMEI… Si es el serial, está bien"). Nunca rechaza seriales.
   - Teclados (Tanda B): montos con `inputmode="numeric" autocomplete="off"` (siguen `type="text"`: se formatean con
-    puntos). Teclado de números solo en los campos que dicen "IMEI" a secas (`retoma-imei`, `gar-entra-imei`,
-    `gar-sale-imei`); "IMEI / Serie" (`item-imei`, `mant-equipo-imei`, `inv-imei`), NIT, cédula y teléfono **no**
-    (puede haber letras; decisión de David). Nombres y series sin autocorrector. Enter en `gar-remision-numero` busca.
+    puntos). Nombres y series sin autocorrector. Enter en `gar-remision-numero` busca.
+  - Teclado de números primero, con cambio a letras (Tanda D, decisión de David, `teclado…`): `nit`, `item-imei`,
+    `retoma-imei`, `gar-entra-imei`, `gar-sale-imei` e `inv-imei` abren con `inputmode="numeric"` (siguen `type="text"`)
+    y llevan al lado un botón `.teclado-btn` (`data-teclado-de`) "ABC" → `tecladoAlternar(id)` cambia a letras (serie de
+    un iPad, NIT con guion, pasaporte; el botón dice "123" y devuelve los números) y re-enfoca el campo en el mismo toque.
+    Cada limpieza vuelve a números (`tecladoReiniciar([...])` en `limpiarFormularioItem`, `limpiarFormularioPago`,
+    `limpiarTodo`, `garLimpiarFormulario`, `invLimpiarSolicitud`). Teléfono sigue `type="tel"`; cliente y Mantenimientos igual.
 - **Medios de pago en ventas**: Efectivo, Bancolombia, Datáfono, Banco de Bogotá, ADDI, Retoma, Otro.
   Bancolombia / Datáfono / Banco de Bogotá / ADDI (`PAGOS_SOLO_FOTO`) piden solo la foto del
   comprobante (sin referencia). Recargos: ADDI 17% fijo; Banco de Bogotá 6% fijo; Datáfono 5% o 6% que elige el asesor
@@ -380,6 +392,19 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 - **Lecturas que sobraban (Tanda C)**: `invCargarSolicitudes` pide a Drive sin las fotos (`mimeType != 'image/jpeg'`);
   `bsqSincronizar` baja primero las remisiones más nuevas (por número); `obtenerConsecutivos` usa `colaNumeroLibre` (el
   número en pantalla es el mismo que usará el guardado: todas las páginas, `.json` y `.lock`).
+- **Decisiones de David del 23/12/2026 (Tanda D)**:
+  - **Costo solo en prestados**: el campo `item-costo` va dentro de `item-costo-group` (oculto); `setEstado` lo muestra
+    solo con 🤝 Prestado y `limpiarFormularioItem` lo oculta. `agregarItem` guarda `costo: 0` en los propios aunque haya
+    algo escrito (la columna de costo de la hoja queda en 0 para ellos). El costo del inventario sigue en Equipos (admin).
+  - **Mantenimientos fuera del menú**: `menu-mantenimientos` y su rótulo "Servicio" con `display:none` (no hacen soporte
+    técnico; el equipo en mantenimiento se lleva desde Equipos). Todo el código `mant…` y lo guardado en Drive siguen;
+    para volver a mostrarlo basta quitar esos dos `display:none`. El ingreso dice "Remisiones, garantías e inventario".
+  - **Pagar Prestadores solo del administrador**: `prest-ingreso` (lista `prest-auth-asesor` solo con `esAdministrador`;
+    si hay uno, ya elegido; Enter en la clave entra) → `prestEntrar` → `prest-panel` (todo lo de siempre, más
+    "👤 nombre" y 🔒 Salir) y carga los prestados. `prestCerrarSesion` (Salir, otro módulo vía `mostrarModulo`, o
+    `PREST_INACTIVO_MS` 5 min en segundo plano) borra lo pintado y la selección; mientras `prestPagando` no corta el
+    pago (`prestCerrarPendiente`: cierra al terminar). Cada pago guarda `registrado_por` (el administrador).
+  - Precio de lista, hoja de ventas, medios de pago de Mantenimientos / Garantías y préstamos con Skadii: sin cambios.
 - **Pagar Prestadores — pago por equipo**: `prestConfirmarPago` relee cada `Prestado-…`, verifica que siga
   `pendiente` y que el equipo (posición `_idx`, mismo IMEI y descripción) no esté pagado, y marca SOLO los equipos
   elegidos (`pagado: true`, `fecha_pago`). Cada pago se agrega a `pagos[]` (`monto` = costo de los equipos de ese
@@ -479,10 +504,16 @@ Antes de declarar terminado cualquier ajuste a `index.html`, verificar:
 - Mantener el esquema visual existente (variables CSS `--primary`, `--success`, `--danger`, etc.).
 - Encabezado (`.header`): rejilla de 2 columnas (título y subtítulo | `drive-status` arriba y `menu-gestion` abajo), con
   letra más pequeña hasta 480 px. No volver a poner esas piezas con `position: absolute` (se montaban sobre el título).
-  Desde la Tanda A el `h1` lleva el logo (`img.negocio-logo.header-logo`, 34 / 30 px) y el nombre; el subtítulo
+  Desde la Tanda A el `h1` lleva el logo (`img.negocio-logo.header-logo`) y el nombre; el subtítulo
   `negocio-modulo` dice el módulo en que se está y la pestaña "Garantías · IMAX CALI" (`negocioPintarModulo`: toma el
   `.menu-item.active` sin el emoji; lo llaman `mostrarModulo` y `gasAbrir`). Mide 100 px a 320-390 (antes 107-129).
-- Menú ⚙️ Módulos: rótulos `.menu-grupo` (Ventas / Servicio / Inventario / Caja; **sin** la clase `.menu-item`, así
+  Tanda D (logo oficial): encabezado **blanco** con la marca "iMax" (`logo-marca.png`, 40 px; 36 px hasta 480 con margen
+  −3 px para no agrandar la fila), franja de 3 px con los verdes del logo (`.header::after`), el nombre escrito solo para
+  lectores de pantalla, `drive-status` gris / verde claro (borde con `box-shadow` interior: no suma alto) y ⚙️ Módulos
+  en el negro del logo (`--marca-tinta`). Ingreso con fondo verde muy oscuro y el logo completo (220 px). Variables
+  `--marca-tinta`, `--marca-verde`, `--marca-verde-claro`, `--marca-verde-oscuro`. Los botones de trabajo siguen azules
+  (`--primary`): cambiar el color de toda la app sería otra decisión. `theme-color` y `manifest` en blanco.
+- Menú ⚙️ Módulos: rótulos `.menu-grupo` (Ventas / Servicio (oculto desde la Tanda D) / Inventario / Caja; **sin** la clase `.menu-item`, así
   `mostrarModulo` no los toca), alto máximo con desplazamiento y sombra cuando hay más opciones, "Anular" en rojo
   (`.menu-peligro`). Los ids y `onclick` de siempre; un módulo nuevo va con su `.menu-item` dentro de su grupo.
 - Base visual (Tanda A): `--gray-400` / `--gray-500` existen en `:root`; `--success` es #15803d (AA con blanco);

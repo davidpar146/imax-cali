@@ -6,9 +6,9 @@
     <title>Sistema</title>
     <!-- Fase 7: app instalable (manifest.json + sw.js sin caché + icons/) -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#2563eb">
-    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=2">
-    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png?v=3">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=3">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -145,6 +145,13 @@
             background: var(--primary); color: white;
             border-radius: 8px; font-size: 1.2rem; cursor: pointer;
         }
+        /* Tanda D: botón que cambia el teclado del campo (ABC ↔ 123, tecladoAlternar). El campo puede encogerse. */
+        .input-with-button input { min-width: 0; }
+        .input-with-button .teclado-btn {
+            width: 48px; flex-shrink: 0; background: white; color: var(--gray-700);
+            border: 2px solid var(--gray-300); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em;
+        }
+        .input-with-button .teclado-btn.teclado-letras { color: var(--primary); border-color: var(--primary); background: var(--gray-50); }
 
         .item-list { margin-top: 1rem; }
         .item-card {
@@ -1090,6 +1097,42 @@
         /* ===== Tanda C (rapidez) ===== */
         /* Mientras se baja el escáner (libCargar), dentro de su ventana */
         .lib-cargando { text-align: center; padding: 2rem 1rem; color: var(--gray-600); font-weight: 600; }
+
+        /* ===== Tanda D: logo oficial "iMax Mobile Technology" (negro y verdes sobre blanco) =====
+           Se usa tal cual, sobre blanco: encabezado blanco con la marca "iMax" (icons/logo-marca.png) y una franja con
+           los verdes del logo; el logo completo (icons/logo.png) en la entrada y en las ventanas de "guardado".
+           Los botones y colores de trabajo de la app (azul) no cambian. */
+        :root { --marca-tinta: #0f1714; --marca-verde: #128f55; --marca-verde-claro: #61b046; --marca-verde-oscuro: #0a3d26; }
+        .header { background: white; color: var(--gray-800); box-shadow: 0 1px 6px rgba(15, 23, 20, 0.08); }
+        .header::after {
+            content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+            background: linear-gradient(90deg, var(--marca-verde-claro), var(--marca-verde) 45%, var(--marca-verde-oscuro));
+        }
+        .header .subtitle { color: var(--gray-600); opacity: 1; }
+        .header-logo { width: auto; height: 40px; border-radius: 0; object-fit: contain; }
+        .header.header-con-logo .subtitle { padding-left: 0; }
+        /* Con logo, el nombre escrito queda para lectores de pantalla (el logo ya dice iMax). */
+        .header.header-con-logo h1 > .negocio-nombre {
+            position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+        }
+        /* El borde va como sombra interior: no suma alto al encabezado. */
+        .drive-status { background: var(--gray-100); color: var(--gray-700); box-shadow: inset 0 0 0 1px var(--gray-200); }
+        .drive-status.connected { background: #ecfdf3; color: #166534; box-shadow: inset 0 0 0 1px #bbf7d0; }
+        .drive-status.sin-red { background: #b45309; color: white; box-shadow: none; }
+        .btn-menu { background: var(--marca-tinta); color: white; border: 2px solid var(--marca-tinta); }
+        .btn-menu:active { background: #26332d; }
+        @media (max-width: 480px) {
+            .header-logo { width: auto; height: 36px; margin: -3px 0; }   /* el trazo de la X tiene aire arriba: no agranda la fila */
+            .header.header-con-logo .subtitle { padding-left: 0; }
+        }
+        /* Entrada: fondo con los verdes oscuros del logo y el logo completo en la tarjeta blanca */
+        .login-screen { background: linear-gradient(160deg, var(--marca-tinta) 0%, #10291d 55%, var(--marca-verde-oscuro) 100%); }
+        .sesion-logo-login { width: 220px; max-width: 80%; height: auto; margin: 0 auto 0.5rem; }
+        .login-box h1 { font-size: 1.15rem; letter-spacing: 0.08em; color: var(--gray-600); margin-bottom: 0.75rem; }
+        /* Ventanas de "guardado": el logo completo (ancho, no cuadrado) */
+        .comp-logo { width: 170px; max-width: 70%; height: auto; max-height: none; }
+        #success-modal .comp-logo { width: 140px; max-height: none; }
+        .exito-logo { width: 160px; max-width: 70%; height: auto; }
     </style>
 </head>
 <body>
@@ -1098,7 +1141,7 @@
         <div class="login-box">
             <img class="negocio-logo sesion-logo-login" alt="" style="display:none;">
             <h1><span class="negocio-nombre"></span></h1>
-            <p>Remisiones, mantenimientos, garantías e inventario</p>
+            <p>Remisiones, garantías e inventario</p>
             <div id="google-signin-button">
                 <div style="padding: 1rem; color: var(--gray-600); text-align: center;">
                     ⏳ Cargando Google Sign-In...
@@ -1131,8 +1174,10 @@
                 <button class="menu-item active" id="menu-remisiones" onclick="mostrarModulo('remisiones')">📝 Remisiones</button>
                 <button class="menu-item" id="menu-buscar" onclick="mostrarModulo('buscar')">🔎 Buscar Remisión</button>
                 <button class="menu-item" id="menu-garantias" onclick="mostrarModulo('garantias')">🔄 Garantías</button>
-                <div class="menu-grupo">Servicio</div>
-                <button class="menu-item" id="menu-mantenimientos" onclick="mostrarModulo('mantenimientos')">🔧 Mantenimientos</button>
+                <!-- Tanda D (decisión de David, 23/12/2026): no hacen soporte técnico; el equipo en mantenimiento se lleva desde
+                     Equipos. El módulo queda guardado sin mostrarse (para volverlo a mostrar, quitar los display:none). -->
+                <div class="menu-grupo" style="display:none;">Servicio</div>
+                <button class="menu-item" id="menu-mantenimientos" style="display:none;" onclick="mostrarModulo('mantenimientos')">🔧 Mantenimientos</button>
                 <div class="menu-grupo">Inventario</div>
                 <button class="menu-item" id="menu-equipos" onclick="mostrarModulo('equipos')">📱 Equipos</button>
                 <button class="menu-item" id="menu-gastos" onclick="mostrarModulo('gastos')">📦 Bajas de inventario</button>
@@ -1215,7 +1260,11 @@
             </div>
             <div class="form-group">
                 <label>NIT/CC *</label>
-                <input type="text" id="nit" placeholder="1113163022" autocomplete="off" autocorrect="off" spellcheck="false">
+                <!-- Tanda D: teclado de números primero; "ABC" lo cambia a letras (NIT con guion, pasaporte). tecladoAlternar -->
+                <div class="input-with-button">
+                    <input type="text" id="nit" placeholder="1113163022" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                    <button type="button" class="teclado-btn" data-teclado-de="nit" onclick="tecladoAlternar('nit')" aria-label="Cambiar a teclado de letras">ABC</button>
+                </div>
             </div>
             <div class="form-group">
                 <label>Teléfono *</label>
@@ -1245,7 +1294,8 @@
             <div class="form-group">
                 <label>IMEI / Serie *</label>
                 <div class="input-with-button">
-                    <input type="text" id="item-imei" placeholder="15 dígitos o serie" oninput="eqRemisionImeiCambio()" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                    <input type="text" id="item-imei" placeholder="15 dígitos o serie" inputmode="numeric" oninput="eqRemisionImeiCambio()" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                    <button type="button" class="teclado-btn" data-teclado-de="item-imei" onclick="tecladoAlternar('item-imei')" aria-label="Cambiar a teclado de letras">ABC</button>
                     <button onclick="escanearCodigo()">📷</button>
                 </div>
                 <!-- Aviso del inventario de equipos (qué equipo es y si está disponible) -->
@@ -1290,11 +1340,13 @@
                 </div>
                 <input type="hidden" id="item-prestado-por">
             </div>
-            <div class="form-group">
-                <label>Costo del Equipo <span style="font-size:0.75rem; color:var(--gray-500);">(Opcional - Solo contabilidad)</span></label>
-                <input type="text" id="item-costo" placeholder="0" oninput="formatearInput(this)" onblur="formatearInput(this)" inputmode="numeric">
+            <!-- Tanda D (decisión de David): el costo solo se pide en equipos prestados (lo que se le paga al prestador);
+                 en los propios no aparece y se guarda en 0. Lo muestra / oculta setEstado. -->
+            <div class="form-group" id="item-costo-group" style="display:none;">
+                <label>Costo del equipo prestado <span style="font-size:0.75rem; color:var(--gray-500);">(lo que se le paga al prestador)</span></label>
+                <input type="text" id="item-costo" placeholder="0" oninput="formatearInput(this)" onblur="formatearInput(this)" inputmode="numeric" autocomplete="off">
                 <div style="font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem;">
-                    💡 Campo interno. No visible para el cliente.
+                    💡 Campo interno. No sale en el comprobante del cliente.
                 </div>
             </div>
             <div class="form-group">
@@ -1402,7 +1454,8 @@
                 <div class="form-group">
                     <label>IMEI *</label>
                     <div class="input-with-button">
-                        <input type="text" id="retoma-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
+                        <input type="text" id="retoma-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                        <button type="button" class="teclado-btn" data-teclado-de="retoma-imei" onclick="tecladoAlternar('retoma-imei')" aria-label="Cambiar a teclado de letras">ABC</button>
                         <button onclick="escanearCodigoRetoma()">📷</button>
                     </div>
                 </div>
@@ -1947,7 +2000,8 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-entra-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
+                    <input type="text" id="gar-entra-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                    <button type="button" class="teclado-btn" data-teclado-de="gar-entra-imei" onclick="tecladoAlternar('gar-entra-imei')" aria-label="Cambiar a teclado de letras">ABC</button>
                     <button onclick="garEscanearIMEI('entra')">📷</button>
                 </div>
             </div>
@@ -2045,7 +2099,8 @@
             <div class="form-group">
                 <label>IMEI *</label>
                 <div class="input-with-button">
-                    <input type="text" id="gar-sale-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" spellcheck="false">
+                    <input type="text" id="gar-sale-imei" placeholder="15 dígitos" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                    <button type="button" class="teclado-btn" data-teclado-de="gar-sale-imei" onclick="tecladoAlternar('gar-sale-imei')" aria-label="Cambiar a teclado de letras">ABC</button>
                     <button onclick="garEscanearIMEI('sale')">📷</button>
                 </div>
             </div>
@@ -2170,6 +2225,27 @@
 
     <!-- ===== MÓDULO PAGAR PRESTADORES ===== -->
     <div class="container" id="modulo-prestadores" style="display: none;">
+        <!-- Tanda D (decisión de David): Pagar Prestadores es solo del administrador, con su clave (prestEntrar).
+             La sesión se cierra con "Salir", al ir a otro módulo o tras 5 min con la app en segundo plano. -->
+        <div class="card" id="prest-ingreso">
+            <div class="card-title">💰 Pagar Prestadores</div>
+            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Solo para el administrador. Entra con tu clave.</p>
+            <div class="form-group">
+                <label>Administrador</label>
+                <select id="prest-auth-asesor"><option value="">Seleccione...</option></select>
+            </div>
+            <div class="form-group">
+                <label>Clave *</label>
+                <input type="password" id="prest-auth-clave" placeholder="4 dígitos" maxlength="4" inputmode="numeric" autocomplete="off"
+                       onkeydown="if (event.key === 'Enter') prestEntrar()">
+            </div>
+            <button class="btn btn-primary" id="prest-btn-entrar" onclick="prestEntrar()">🔓 Entrar</button>
+        </div>
+        <div id="prest-panel" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
+            <div id="prest-quien" class="bsq-estado" style="margin:0;"></div>
+            <button class="btn btn-secondary" style="width:auto; padding:0.45rem 0.8rem; font-size:0.82rem; flex-shrink:0;" onclick="prestCerrarSesion()">🔒 Salir</button>
+        </div>
         <div style="display:flex; gap:0.5rem; margin-bottom:1rem;">
             <button class="btn btn-primary" onclick="prestCargar()" style="flex:1; padding:0.85rem;">
                 🔄 Cargar Prestados Pendientes
@@ -2216,6 +2292,7 @@
                 </p>
             </div>
         </div>
+        </div><!-- /prest-panel -->
     </div>
 
     <!-- Modal de Pago a Prestador -->
@@ -2517,7 +2594,8 @@
                     <div class="form-group">
                         <label>IMEI / Referencia <span style="font-size:0.75rem; color:var(--gray-500);">(Opcional)</span></label>
                         <div class="input-with-button">
-                            <input type="text" id="inv-imei" placeholder="IMEI o código de referencia" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                            <input type="text" id="inv-imei" placeholder="IMEI o código de referencia" inputmode="numeric" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters">
+                            <button type="button" class="teclado-btn" data-teclado-de="inv-imei" onclick="tecladoAlternar('inv-imei')" aria-label="Cambiar a teclado de letras">ABC</button>
                             <button onclick="invEscanearIMEI()" style="background:var(--primary);">📷</button>
                         </div>
                     </div>
@@ -2639,13 +2717,13 @@
         <div id="bsq-resultados"></div>
     </div>
 
-    <!-- Fase 4: Resumen del día (res…). Solo con clave y permiso administrador o ver_resumen. -->
+    <!-- Fase 4: Resumen del día (res…). Tanda D: solo el administrador, con su clave. -->
     <div class="container" id="modulo-resumen" style="display:none;">
         <div class="card" id="res-ingreso">
             <div class="card-title">📊 Resumen del día</div>
-            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Entra con tu clave. Solo para quien tiene permiso de ver el resumen o es administrador.</p>
+            <p style="font-size:0.85rem; color:var(--gray-600); margin-bottom:0.75rem;">Solo para el administrador. Entra con tu clave.</p>
             <div class="form-group">
-                <label>Asesor</label>
+                <label>Administrador</label>
                 <select id="res-auth-asesor"><option value="">Seleccione...</option></select>
             </div>
             <div class="form-group">
@@ -2851,7 +2929,7 @@
                 <button class="modal-close" onclick="cerrarAnulacion()">×</button>
             </div>
             <div class="form-group">
-                <label>Asesor *</label>
+                <label>Administrador *</label>
                 <div style="display: flex; gap: 0.5rem;">
                     <select id="anulacion-asesor" style="flex: 1;">
                         <option value="">Seleccione su nombre...</option>
@@ -2859,7 +2937,7 @@
                     <button onclick="recargarAsesores()" style="padding: 0.75rem; border: none; background: var(--primary); color: white; border-radius: 8px; cursor: pointer;">🔄</button>
                 </div>
                 <div style="font-size: 0.75rem; color: var(--gray-600); margin-top: 0.25rem;">
-                    Si no ves tu nombre, pídele al administrador que te agregue y toca 🔄
+                    Solo el administrador puede anular una remisión. Si no ves tu nombre, toca 🔄
                 </div>
             </div>
             <div class="form-group">
@@ -2959,8 +3037,9 @@
         const CONFIG_NEGOCIO = {
             nombre: 'IMAX CALI',            // nombre comercial (título, encabezados, comprobante)
             nombreCorto: 'IMAX',            // botones y avisos cortos (🏢 IMAX en Mantenimientos)
-            logo: 'icons/logo.png',         // logo (comprobante y pantalla de ingreso); los íconos de la app salen de él
-            telefono: '',                   // teléfono del comprobante (pendiente: lo define David)
+            logo: 'icons/logo.png',         // logo oficial completo "iMax Mobile Technology" (ingreso y ventanas de guardado)
+            logoEncabezado: 'icons/logo-marca.png',   // Tanda D: solo "iMax", para el encabezado (los íconos salen de él)
+            telefono: '',                   // teléfono del comprobante: vacío a propósito (David, 23/12: el WhatsApp ya sale al número del cliente)
             hojaRegistro: 'Remisiones IMAX CALI - Registro Automático',   // hoja de ventas (Sheets)
             hojaInventario: 'INVENTARIO-EQUIPOS-IMAX',                    // hoja del módulo Equipos
             carpetas: {
@@ -3056,7 +3135,9 @@
             // Logo (pantalla de ingreso y ventanas de "guardado"): solo si está definido en CONFIG_NEGOCIO.
             // En las ventanas de éxito reemplaza el círculo verde ✓ (.exito-check).
             document.querySelectorAll('img.negocio-logo').forEach(el => {
-                if (CONFIG_NEGOCIO.logo) { el.src = CONFIG_NEGOCIO.logo; el.style.display = ''; }
+                // Tanda D: el encabezado lleva la marca sola ("iMax"); lo demás, el logo completo.
+                const src = el.classList.contains('header-logo') && CONFIG_NEGOCIO.logoEncabezado ? CONFIG_NEGOCIO.logoEncabezado : CONFIG_NEGOCIO.logo;
+                if (CONFIG_NEGOCIO.logo) { el.src = src; el.style.display = ''; }
                 else { el.removeAttribute('src'); el.style.display = 'none'; }
             });
             document.querySelectorAll('.exito-check').forEach(el => { el.style.display = CONFIG_NEGOCIO.logo ? 'none' : ''; });
@@ -5064,6 +5145,8 @@
             document.getElementById('estado-prestado').classList.toggle('active', estado === 'prestado');
             document.getElementById('estado-warning').style.display = 'none';
             const grupo = document.getElementById('prestado-por-group');
+            const grupoCosto = document.getElementById('item-costo-group');   // Tanda D: costo solo en prestados
+            if (grupoCosto) grupoCosto.style.display = estado === 'prestado' ? 'block' : 'none';
             if (estado === 'prestado') {
                 grupo.style.display = 'block';
                 prestadoresReset();
@@ -5154,7 +5237,8 @@
             const imeiAntes = itemEditandoId !== null ? (currentItems.find(i => i.id === itemEditandoId) || {}).imei : null;
             if (imei !== imeiAntes && !(await valConfirmarImei(imei, 'item-imei', 'del dispositivo'))) return;
 
-            const costo = parsearValor(document.getElementById('item-costo').value);
+            // Tanda D: el costo solo cuenta en equipos prestados; en los propios se guarda en 0.
+            const costo = currentEstado === 'prestado' ? parsearValor(document.getElementById('item-costo').value) : 0;
             // Tanda B: precio en $ 0, IMEI que ya está en la venta y prestado sin costo se preguntan (no se bloquean).
             if (valor <= 0 && !(await valConfirmar('💲 Equipo sin precio',
                 `<strong>${escHtml(descripcion)}</strong> va con precio <strong>$ 0</strong>.<br>Si no es un regalo, falta escribir el precio de venta.`,
@@ -5265,6 +5349,8 @@
             if (eqInfo) eqInfo.style.display = 'none';
             prestadoresReset();
             document.getElementById('prestado-por-group').style.display = 'none';
+            document.getElementById('item-costo-group').style.display = 'none';   // Tanda D
+            tecladoReiniciar(['item-imei']);   // Tanda D: vuelve al teclado de números
             currentEstado = null;
             itemEditandoId = null;
             document.getElementById('estado-propio').classList.remove('active');
@@ -5272,6 +5358,36 @@
             document.getElementById('estado-warning').style.display = 'none';
             const btnAgregar = document.querySelector('button[onclick="agregarItem()"]');
             if (btnAgregar) btnAgregar.innerHTML = '➕ Agregar Dispositivo';   // el mismo texto del HTML
+        }
+
+        // ============= TECLADO: números primero, con cambio a letras (Tanda D, prefijo teclado…) =============
+        // Decisión de David: el IMEI y el NIT/CC abren el teclado de números; el botón "ABC" de al lado lo cambia a
+        // letras (serie de un iPad, NIT con guion, pasaporte) y "123" lo devuelve. Solo cambia el teclado: el campo
+        // acepta lo mismo de siempre. Al limpiar cada formulario vuelve a números (tecladoReiniciar).
+        function tecladoPoner(input, modo) {
+            input.setAttribute('inputmode', modo);
+            const btn = document.querySelector(`.teclado-btn[data-teclado-de="${input.id}"]`);
+            if (!btn) return;
+            const letras = modo === 'text';
+            btn.textContent = letras ? '123' : 'ABC';
+            btn.setAttribute('aria-label', letras ? 'Cambiar a teclado de números' : 'Cambiar a teclado de letras');
+            btn.classList.toggle('teclado-letras', letras);
+        }
+
+        function tecladoAlternar(id) {
+            const input = document.getElementById(id);
+            if (!input) return;
+            tecladoPoner(input, input.getAttribute('inputmode') === 'text' ? 'numeric' : 'text');
+            // El celular solo cambia de teclado al volver a enfocar el campo: se hace en el mismo toque.
+            input.blur();
+            input.focus();
+        }
+
+        function tecladoReiniciar(ids) {
+            (ids || []).forEach(id => {
+                const input = document.getElementById(id);
+                if (input) tecladoPoner(input, 'numeric');
+            });
         }
 
         // === Listeners para método de pago (cambia formularios visibles) ===
@@ -5687,6 +5803,7 @@
             document.getElementById('retoma-cantidad').value = '1';
             document.getElementById('retoma-valor').value = '';
             document.getElementById('retoma-imei').value = '';
+            tecladoReiniciar(['retoma-imei']);   // Tanda D: vuelve al teclado de números
             capturedPhotos = {};
             resetPhotoButtons();
         }
@@ -6507,6 +6624,7 @@
         function limpiarTodo() {
             document.getElementById('cliente').value = '';
             document.getElementById('nit').value = '';
+            tecladoReiniciar(['nit']);   // Tanda D: vuelve al teclado de números
             document.getElementById('telefono').value = '';
             document.getElementById('direccion').value = '';
             document.getElementById('email').value = '';
@@ -6636,14 +6754,17 @@
             return equivalentes.some(p => perms.includes(p));
         }
 
+        // Tanda D (decisión de David): anular es solo del administrador; la lista trae solo a los administradores.
+        function esAdministrador(nombre) { return tienePermiso(nombre, 'administrador'); }
+
         function actualizarDropdownAsesores() {
             const select = document.getElementById('anulacion-asesor');
             if (!select) return;
             select.innerHTML = '<option value="">Seleccione su nombre...</option>';
-            const asesores = Object.keys(clavesAsesores).sort();
+            const asesores = Object.keys(clavesAsesores).sort().filter(esAdministrador);
             if (asesores.length === 0) {
                 const option = document.createElement('option');
-                option.value = ''; option.textContent = '⚠️ No hay asesores configurados';
+                option.value = ''; option.textContent = '⚠️ No hay administradores configurados';
                 option.disabled = true; select.appendChild(option);
                 return;
             }
@@ -6677,6 +6798,7 @@
         function mostrarModulo(modulo) {
             if (modulo !== 'resumen') { try { resCerrarSesion(true); } catch (e) { /* nunca frena el menú */ } }
             try { gasCerrarSesion(true); } catch (e) { /* Fase 8: salir de Gastos al cambiar de módulo */ }
+            if (modulo !== 'prestadores') { try { prestCerrarSesion(true); } catch (e) { /* Tanda D: salir de Pagar Prestadores */ } }
             document.getElementById('main-content').style.display = 'none';
             MODULOS.forEach(m => {
                 const el = document.getElementById(`modulo-${m}`);
@@ -6700,6 +6822,7 @@
             if (modulo === 'equipos') eqInicializar();
             if (modulo === 'buscar') bsqInicializar();
             if (modulo === 'resumen') resInicializar();
+            if (modulo === 'prestadores') prestInicializar();   // Tanda D: entrada del administrador
             if (modulo === 'gastos') {
                 gasInicializar();
                 setTimeout(() => gasPoblarSelectAsesor(), 300);
@@ -6884,6 +7007,9 @@
             }
             if (clavesAsesores[asesor] !== clave) {
                 mostrarToast('❌ Clave incorrecta'); return;
+            }
+            if (!esAdministrador(asesor)) {   // Tanda D: solo el administrador anula
+                mostrarToast('❌ Solo el administrador puede anular una remisión'); return;
             }
             anulGuardando = true;
             const btn = document.getElementById('anul-btn-anular');
@@ -8520,6 +8646,7 @@
              'gar-sale-imei','gar-sale-precio','gar-sale-costo'].forEach(id => {
                 const el = document.getElementById(id); if (el) el.value = '';
             });
+            tecladoReiniciar(['gar-entra-imei', 'gar-sale-imei']);   // Tanda D: vuelve al teclado de números
             // Reset estado propio/prestado del equipo que sale
             garSaleEstado = null;
             const btnPropio = document.getElementById('gar-sale-estado-propio');
@@ -9011,12 +9138,104 @@
         // - Detecta token expirado (401)
         // ====================================================================
         // Fase 6: una sola vez a la vez (también mientras pregunta por un monto distinto).
+        // ============= PAGAR PRESTADORES — entrada del administrador (Tanda D) =============
+        // Decisión de David: solo el administrador paga prestadores. Entra con su clave (la lista solo trae
+        // administradores); "Salir", ir a otro módulo o 5 min con la app en segundo plano cierran y borran lo pintado.
+        // Mientras se registra un pago no se cierra (se cierra al terminar si ya tocaba).
+        const PREST_INACTIVO_MS = 5 * 60 * 1000;
+        let prestAsesor = null;
+        let prestOcultoDesde = 0;
+        let prestTemporizador = null;
+
+        function prestInicializar() {
+            if (prestAsesor) { prestMostrarPanel(); return; }
+            prestPintarIngreso();
+            // Si ya entró cuando termina de cargar la lista, no vuelve a pedir la clave.
+            if (!Object.keys(clavesAsesores).length && accessToken) cargarClavesAsesores().then(() => { if (!prestAsesor) prestPintarIngreso(); }).catch(() => {});
+        }
+
+        function prestPintarIngreso() {
+            const ingreso = document.getElementById('prest-ingreso');
+            const panel = document.getElementById('prest-panel');
+            if (ingreso) ingreso.style.display = '';
+            if (panel) panel.style.display = 'none';
+            const sel = document.getElementById('prest-auth-asesor');
+            if (!sel) return;
+            const admins = Object.keys(clavesAsesores).sort().filter(esAdministrador);
+            sel.innerHTML = '<option value="">Seleccione...</option>' + admins.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
+            if (admins.length === 1) sel.value = admins[0];
+            const clave = document.getElementById('prest-auth-clave');
+            if (clave) clave.value = '';
+        }
+
+        function prestEntrar() {
+            const nombre = document.getElementById('prest-auth-asesor').value;
+            const claveEl = document.getElementById('prest-auth-clave');
+            const clave = claveEl.value;
+            if (!nombre) { valMarcarCampo('prest-auth-asesor', 'Selecciona quién entra'); return; }
+            if (!clave) { valMarcarCampo('prest-auth-clave', 'Escribe la clave'); return; }
+            if (clavesAsesores[nombre] !== clave) { claveEl.value = ''; mostrarToast('❌ Clave incorrecta'); return; }
+            if (!esAdministrador(nombre)) { mostrarToast('❌ Solo el administrador puede pagar prestadores'); return; }
+            claveEl.value = '';
+            prestAsesor = nombre;
+            prestMostrarPanel();
+            prestCargar();
+        }
+
+        function prestMostrarPanel() {
+            document.getElementById('prest-ingreso').style.display = 'none';
+            document.getElementById('prest-panel').style.display = '';
+            document.getElementById('prest-quien').textContent = `👤 ${prestAsesor} · se cierra al salir de aquí o tras 5 min fuera de la app`;
+        }
+
+        let prestCerrarPendiente = false;
+        function prestCerrarSesion(silencioso) {
+            if (prestPagando) { prestCerrarPendiente = true; return; }   // no se corta un pago a la mitad
+            prestCerrarPendiente = false;
+            const habia = !!prestAsesor;
+            prestAsesor = null;
+            if (prestTemporizador) { clearTimeout(prestTemporizador); prestTemporizador = null; }
+            // Borra lo pintado (montos y prestadores) y la selección.
+            prestEquiposSeleccionados = {};
+            const bar = document.getElementById('prest-seleccion-bar');
+            if (bar) bar.classList.remove('visible');
+            ['prest-lista', 'prest-resumen-global'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
+            ['prest-estado', 'prest-vacio', 'prest-error'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+            const modal = document.getElementById('prest-pago-modal');
+            if (modal && modal.classList.contains('active')) prestCerrarPago();
+            const q = document.getElementById('prest-quien');
+            if (q) q.textContent = '';
+            const m = document.getElementById('modulo-prestadores');
+            if (m && m.style.display !== 'none') prestPintarIngreso();
+            if (habia && !silencioso) mostrarToast('🔒 Saliste de Pagar Prestadores');
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                prestOcultoDesde = Date.now();
+                if (prestAsesor && !prestTemporizador) prestTemporizador = setTimeout(() => {
+                    prestTemporizador = null;
+                    if (document.hidden && prestAsesor) prestCerrarSesion(true);
+                }, PREST_INACTIVO_MS);
+                return;
+            }
+            if (prestTemporizador) { clearTimeout(prestTemporizador); prestTemporizador = null; }
+            if (prestAsesor && prestOcultoDesde && Date.now() - prestOcultoDesde >= PREST_INACTIVO_MS) {
+                prestCerrarSesion(true);
+                if (!prestAsesor) mostrarToast('🔒 Pagar Prestadores se cerró: la app estuvo más de 5 min en segundo plano');
+            }
+            prestOcultoDesde = 0;
+        });
+
         let prestPagando = false;
         async function prestConfirmarPago() {
             if (prestPagando) return;
             prestPagando = true;
             try { await prestRegistrarPago(); }
-            finally { prestPagando = false; }
+            finally {
+                prestPagando = false;
+                if (prestCerrarPendiente) prestCerrarSesion(true);   // Tanda D: tocaba cerrar mientras pagaba
+            }
         }
 
         async function prestRegistrarPago() {
@@ -9082,6 +9301,7 @@
             const fechaPago = fechaLocalISO();
             const infoPago = {
                 monto, metodo,
+                registrado_por: prestAsesor || null,   // Tanda D: el administrador que registró el pago
                 referencia: ref || null,
                 nota: nota || null,
                 fecha: fechaPago,
@@ -10315,6 +10535,7 @@
         function invLimpiarSolicitud() {
             ['inv-descripcion','inv-imei','inv-valor','inv-motivo','inv-disposicion-otro']
                 .forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
+            tecladoReiniciar(['inv-imei']);   // Tanda D: vuelve al teclado de números
             document.getElementById('inv-cantidad').value = '1';
             document.getElementById('inv-asesor').value   = '';
             invTipoActual  = 'accesorio';
@@ -10902,7 +11123,7 @@
         }
 
         // ============= RESUMEN DEL DÍA (Fase 4, prefijo res…) =============
-        // Entra con asesor + clave y permiso administrador o ver_resumen (tienePermiso). Usa el índice de Buscar
+        // Entra con clave y solo el administrador (Tanda D; antes también ver_resumen). Usa el índice de Buscar
         // Remisión. La sesión se cierra al ir a otro módulo, con "Salir" o tras 5 min con la app en segundo plano.
         const RES_INACTIVO_MS = 5 * 60 * 1000;
         let resAsesor = null;
@@ -10912,7 +11133,7 @@
         function resInicializar() {
             if (resAsesor) { resMostrarPanel(); return; }
             resPintarIngreso();
-            if (!Object.keys(clavesAsesores).length && accessToken) cargarClavesAsesores().then(resPintarIngreso).catch(() => {});
+            if (!Object.keys(clavesAsesores).length && accessToken) cargarClavesAsesores().then(() => { if (!resAsesor) resPintarIngreso(); }).catch(() => {});   // Tanda D: no saca a quien ya entró
         }
 
         function resPintarIngreso() {
@@ -10922,7 +11143,7 @@
             if (panel) panel.style.display = 'none';
             const sel = document.getElementById('res-auth-asesor');
             if (!sel) return;
-            const con = Object.keys(clavesAsesores).sort().filter(n => tienePermiso(n, 'ver_resumen'));
+            const con = Object.keys(clavesAsesores).sort().filter(esAdministrador);   // Tanda D: solo el administrador
             sel.innerHTML = '<option value="">Seleccione...</option>' + con.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('');
             const clave = document.getElementById('res-auth-clave');
             if (clave) clave.value = '';
@@ -10935,7 +11156,7 @@
             if (!nombre) { valMarcarCampo('res-auth-asesor', 'Selecciona quién entra'); return; }
             if (!clave) { valMarcarCampo('res-auth-clave', 'Escribe la clave'); return; }
             if (clavesAsesores[nombre] !== clave) { claveEl.value = ''; mostrarToast('❌ Clave incorrecta'); return; }
-            if (!tienePermiso(nombre, 'ver_resumen')) { mostrarToast('❌ No tiene permiso para ver el resumen'); return; }
+            if (!esAdministrador(nombre)) { mostrarToast('❌ Solo el administrador puede ver el resumen'); return; }
             claveEl.value = '';
             resAsesor = nombre;
             resMostrarPanel();
