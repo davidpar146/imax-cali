@@ -71,7 +71,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin; búsqueda por palabras y 🛒 Vender (Tanda E); ⬇️ Exportar Excel (admin) |
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle (con atajos a Garantía / Anular) |
-| Resumen del día      | `res…`           | Cifras del día; solo el administrador, con su clave (Tanda D) |
+| Resumen del día      | `res…`           | Cifras de un día o de un rango de fechas, utilidad bruta y ganancia potencial de retomas (24/12/2026); solo el administrador, con su clave (Tanda D) |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
 | Ingreso / App instalable | `sesion…`, `pwa…` | Entrar sin pedir la cuenta, Cerrar sesión de Google, 📲 Instalar app |
 
@@ -212,6 +212,23 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   por medio y por asesor principal (barras `resHtmlBarras`), lista del día con anuladas tachadas y "Compartir por
   WhatsApp" (`resMensaje`, sin costos). La sesión (`resAsesor`) se cierra con "Salir", al ir a otro módulo
   (`mostrarModulo` llama `resCerrarSesion(true)`) o tras `RES_INACTIVO_MS` (5 min) en segundo plano, y borra lo pintado.
+- **Resumen — rango de fechas, utilidad bruta y ganancia potencial (24/12/2026, pedido de David)**: `res-fecha` es "Desde"
+  (el id de siempre) y `res-hasta` "Hasta" (`resCambioFecha` mueve el otro si quedan al revés); atajos `.res-atajo`
+  (`resRango`: Hoy, Ayer, Esta semana de lunes a hoy, Este mes, Mes pasado; `resRangoDe`, por calendario con `resSumarDias`).
+  `resDatosRango(desde, hasta)` hace lo de antes para el rango (`resDatosDelDia(dia)` sigue y la llama) y suma `porPeriodo`
+  (por día hasta 31 días, si no por mes: barras "📆 Vendido por…" con `resHtmlBarras(…, true)`, en orden). Un día se ve como
+  siempre; un rango dice "Resumen del período" y la lista va plegada. **Utilidad bruta** (`res-utilidad`, lo ya ganado) =
+  precio de venta − costo de cada equipo vendido en el rango: propio → costo + costo mantenimiento de su fila en Equipos
+  (la que quedó Vendido con esa remisión); prestado → el costo escrito en la remisión; remisiones de antes de la Tanda D →
+  el costo que se escribía; venta que sigue en la cola → la fila todavía en stock. Sin costo conocido no entra (se lista
+  con el motivo); accesorios aparte (no tienen costo); no descuenta gastos, recargos ni comisiones; no incluye garantías.
+  **Ganancia potencial** (`res-potencial`, todavía no es plata) = precio de lista (`eqPrecioDe`) − costo (valor de la retoma
+  + mantenimiento) de las retomas recibidas en el rango que siguen sin vender; las ya vendidas (su ganancia ya está en la
+  utilidad bruta), sin precio de lista y de baja salen aparte. Costos: `resPintarUtilidad` (async, `resUtilTurno`: el más
+  nuevo gana) → `resLeerInventario` (`eqLeerInventario(false)`, cada `RES_INV_VIGENCIA_MS` 2 min o con 🔄) y
+  `resCalcularUtilidad`, que solo abre las remisiones con equipos que el inventario no explica (`resLeerRemision` con
+  `bsqDescargar`, 6 a la vez; caché `resRemCache` con solo `{estado, costo}` por ítem). **Los costos nunca van al índice de
+  Buscar** y `resCerrarSesion` borra la caché. El mensaje de WhatsApp (`resMensaje`) dice el rango y no lleva costos ni utilidad.
 - **Anulación completa (Fase 5, `anul…`)**: `procesarAnulacion()` (botón `anul-btn-anular`, bloqueado con `anulGuardando`)
   valida asesor / número / motivo / clave, no deja anular si la remisión tiene pasos en la cola, y con `anulRevisar` lee
   Drive: si no existe `Remision-NNNN.json` marca el campo; si ya hay `Remision-NNNN-ANULACION.json` (facturas o remisiones)
