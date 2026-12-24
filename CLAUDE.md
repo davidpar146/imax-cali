@@ -63,7 +63,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 
 | Módulo               | Prefijo JS / IDs | Qué hace |
 |----------------------|------------------|----------|
-| Remisiones           | (base) `item-`, `payment-`, `estado-` | Venta: consecutivo, ítems propios/prestados, pagos, fotos, OCR IMEI, código de barras |
+| Remisiones           | (base) `item-`, `payment-`, `estado-`; `ret…`, `datos…` | Venta: consecutivo, ítems propios/prestados, pagos, fotos, OCR IMEI, código de barras; retoma con selectores y autorización de datos (24/12/2026) |
 | Mantenimientos       | `mant…`          | **Oculto del menú desde la Tanda D** (no hacen soporte técnico; el equipo en mantenimiento se lleva en Equipos). El código sigue |
 | Garantías / Cambios  | `gar…`           | Cambio de equipo, diferencia de precios, autorización por clave |
 | Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D) |
@@ -241,6 +241,28 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   `remision`) 0,8 s después de cada cambio (`borradorProgramar`, llamado desde `actualizarListaItems/Pagos/Colaboradores`
   y los eventos de `main-content`). Al entrar, `borradorRevisarAlEntrar` ofrece Recuperar / Descartar (`borrador-aviso`);
   mientras se ofrece no se sobrescribe. Se borra solo cuando el formulario queda vacío (al guardar o limpiar).
+- **Retoma estandarizada (24/12/2026, pedido de David, `ret…`)**: en vez del texto libre, la retoma se elige con
+  `retoma-modelo` (select agrupado por generación, `retPrepararSelector` al elegir Retoma) → chips `<button>` de capacidad
+  (`retoma-capacidad-chips`, estado `retCapacidad`) y de color (`retoma-color-chips` con punto de color `eqPuntoColor` y
+  "✏️ Otro" → `retoma-color-otro`; estado `retColor`, `RET_OTRO`) → `retoma-bateria` (100 % … `retomaBateriaMinima` 50 %,
+  "Menos de 50 %", "No se ve"). Catálogo en `CONFIG_NEGOCIO.retomaModelos` (modelo, capacidades, colores con los nombres del
+  inventario; del más nuevo al más viejo; un modelo nuevo se agrega ahí) más lo que ya tienen `eqEquipos` / `eqPrecios`
+  (`retModelos`); sin capacidades o colores conocidos usa `retomaCapacidades` / `retomaColores`. Al cambiar de modelo se
+  conserva lo que exista en el nuevo (`retModeloCambio`). "✏️ Otro equipo" muestra `retoma-descripcion` (texto, obligatorio)
+  y no pide capacidad ni color; batería opcional. `agregarPago` valida en orden (modelo, capacidad, color, batería, IMEI) y
+  guarda en `retomaItem` además `modelo`, `capacidad`, `color`, `bateria` ('' en Otro equipo); `descripcion` se arma sola
+  ("iPhone 13 Pro 256 GB Azul", `retLeer`), así que todo lo que ya leía `descripcion` sigue igual. `retoma-resumen` muestra lo
+  elegido. `retLimpiar` (desde `limpiarFormularioPago`). `eqRegistrarDesdeRemision` usa esos campos tal cual (sin
+  "⚠️ Revisar modelo") y la batería (también al volver un equipo que ya estuvo); las remisiones viejas se siguen leyendo
+  del texto. La batería sale en la tarjeta del pago, el comprobante por WhatsApp y Buscar (`bsqResumen` copia los campos).
+- **Autorización de datos personales (24/12/2026, pedido de David, `datos…`)**: tarjeta `datos-card` justo antes de Guardar
+  con la pregunta y los derechos de `CONFIG_NEGOCIO.autorizacionDatos` (`pregunta`, `derechos`, `{negocio}` = nombre,
+  `version`; Ley 1581 de 2012, fines contables) y los botones `datos-btn-si` / `datos-btn-no` (`datosElegir`, estado
+  `datosAutoriza` 'si' | 'no' | null, `datosPintar`). `guardarDocumento` no guarda sin respuesta (marca `datos-opciones`,
+  después de ítems y pagos); con "No" guarda igual. La remisión guarda `autorizacionDatos: { autoriza, respuesta, fecha,
+  asesor, version, texto }` (`datosRegistro`: prueba de lo que se le preguntó). Se reinicia en `limpiarTodo`, va en el
+  borrador, sale en el comprobante por WhatsApp ("🔐 Autorizó / No autorizó…") y en el detalle de Buscar. No va en la hoja
+  de ventas (no se cambian sus columnas). Si se cambia el texto, subir `version`.
 - **Mantenimientos / Bajas / Garantías — número libre**: `mantGuardar` e `invGuardarSolicitud` releen el último número en
   Drive (`colaNumeroLibre`) antes de guardar (Bajas: bloqueo `invGuardando` + `inv-btn-enviar`); Garantías usa el
   siguiente sufijo libre (`garSiguienteSufijo`: -01, -02…, antes siempre -01) y se bloquea con `garGuardando`. Después
