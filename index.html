@@ -2738,6 +2738,7 @@
             </div>
             <div id="eq-admin-barra" style="display:none; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.75rem;">
                 <button class="btn btn-primary" id="eq-btn-importar" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirExcel()">⬆️ Cargar Excel</button>
+                <button class="btn btn-primary" id="eq-btn-exportar" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqExportarExcel()">⬇️ Exportar Excel</button>
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirEquipo(null)">➕ Agregar equipo</button>
                 <button class="btn btn-primary" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqAbrirPrecios()">💲 Lista de precios</button>
                 <button class="btn btn-primary" id="eq-btn-conteo" style="flex:1; min-width:150px; padding:0.6rem; font-size:0.85rem;" onclick="eqElegirConteo()">📋 Cotejar conteo</button>
@@ -12000,6 +12001,278 @@
         function eqSetFiltro(f) { eqFiltro = f; eqRender(); }
 
         // ----- Administrador -----
+        // ============= EQUIPOS — Exportar a Excel (prefijo eqExp…) =============
+        // Botón "⬇️ Exportar Excel" de la barra del administrador (pedido de David, 24/12/2026). Arma un .xlsx de verdad en
+        // el celular, sin librerías: hoja "Equipos" (todos, con filtros y la primera fila fija), "Disponibles por modelo"
+        // (con total) y "Lista de precios". Lleva costo y margen: por eso es solo del administrador. El IMEI va como texto
+        // (no se vuelve 3,56E+14). Antes de armarlo relee la hoja; si no puede, usa lo que hay en pantalla y lo dice.
+        // En iPhone se entrega con "Compartir" (Guardar en Archivos, WhatsApp, correo); en lo demás se descarga.
+        let eqExportando = false;
+        const EQ_EXP_TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+        async function eqExportarExcel() {
+            if (!eqAdmin) { mostrarToast('🔐 Solo el administrador puede exportar el inventario'); return; }
+            if (eqExportando) return;
+            eqExportando = true;
+            const btn = document.getElementById('eq-btn-exportar');
+            const textoBtn = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Preparando…'; }
+            try {
+                let aviso = '';
+                try {
+                    if (accessToken) { await eqLeerInventario(false); eqRender(); }
+                    else aviso = ' (con lo que había en pantalla)';
+                } catch (e) {
+                    console.warn('Exportar: no se pudo releer el inventario; se usa lo de pantalla', e);
+                    if (!eqCargado) throw e;
+                    if (String(e?.status || e?.result?.error?.code) === '401') sesionMostrarAviso(true);
+                    aviso = ' (con lo que había en pantalla: no se pudo actualizar)';
+                }
+                if (!eqEquipos.length) { mostrarToast('⚠️ No hay equipos para exportar'); return; }
+                const blob = await eqExpXlsx(eqExpArmarHojas());
+                const nombre = `Inventario-Equipos-IMAX-${fechaLocalDia()}.xlsx`;
+                const como = await eqExpEntregar(blob, nombre);
+                if (como === 'cancelado') { mostrarToast('↩️ No se guardó el Excel'); return; }
+                const disp = eqEquipos.filter(e => e.estado === 'Disponible').length;
+                mostrarToast(`✅ Excel listo: ${eqEquipos.length} equipos (${disp} disponibles)${aviso}`, 5000);
+            } catch (e) {
+                console.error('Error exportando el inventario:', e);
+                mostrarToast(eqMensajeError(e, 'No se pudo exportar el inventario'), 6000);
+            } finally {
+                eqExportando = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = textoBtn; }
+            }
+        }
+
+        // Las hojas del archivo: { nombre, columnas: [[título, ancho, tipo]], filas: [[...]], total?, filtro? }.
+        // tipo: 'texto' | 'pesos' | 'entero' | 'fecha' ('AAAA-MM-DD'). Celdas vacías: null o ''.
+        function eqExpArmarHojas() {
+            const ordenEstado = e => { const i = EQ_ESTADOS.indexOf(e.estado); return i < 0 ? 99 : i; };
+            const porModelo = (a, b) => eqOrdenModelo(a.modelo || '~') - eqOrdenModelo(b.modelo || '~')
+                || eqOrdenCapacidad(a.capacidad) - eqOrdenCapacidad(b.capacidad)
+                || String(a.color || '').localeCompare(String(b.color || ''), 'es');
+            const modeloTxt = m => (m ? `iPhone ${m}` : '');
+            const lista = [...eqEquipos].sort((a, b) => ordenEstado(a) - ordenEstado(b) || porModelo(a, b));
+
+            const equipos = {
+                nombre: 'Equipos', filtro: true,
+                columnas: [['IMEI', 18, 'texto'], ['Modelo', 20, 'texto'], ['Capacidad', 11, 'texto'], ['Color', 14, 'texto'],
+                    ['Condición', 11, 'texto'], ['Batería', 9, 'texto'], ['Estado', 17, 'texto'], ['Fecha ingreso', 13, 'fecha'],
+                    ['Días en inventario', 11, 'entero'], ['Precio de lista', 15, 'pesos'], ['Costo', 14, 'pesos'],
+                    ['Costo mantenimiento', 15, 'pesos'], ['Costo total', 14, 'pesos'], ['Margen a lista', 14, 'pesos'],
+                    ['Último movimiento', 32, 'texto'], ['Fecha último movimiento', 14, 'fecha'], ['Remisión', 17, 'texto'],
+                    ['Precio venta', 14, 'pesos'], ['Notas', 40, 'texto'], ['Descripción original', 36, 'texto']],
+                filas: lista.map(e => {
+                    const enStock = EQ_ESTADOS_STOCK.includes(e.estado);
+                    const precio = eqPrecioDe(e.modelo, e.capacidad);
+                    const total = (e.costo || 0) + (e.costoMant || 0);
+                    return [e.imei, modeloTxt(e.modelo), e.capacidad, e.color, e.condicion, e.bateria, e.estado, e.fechaIngreso,
+                        enStock ? eqDias(e.fechaIngreso) : null, precio || null, e.costo || null, e.costoMant || null, total || null,
+                        enStock && precio ? precio - total : null,   // igual que en pantalla ("📈 Margen a lista")
+                        e.ultimoMov, e.fechaMov, e.remision, e.precioVenta || null, e.notas, e.original];
+                })
+            };
+
+            const cajas = new Map();
+            lista.filter(e => e.estado === 'Disponible').forEach(e => {
+                const k = eqClaveCaja(e);
+                if (!cajas.has(k)) cajas.set(k, { modelo: e.modelo, capacidad: e.capacidad, color: '', n: 0, colores: {}, costo: 0, viejos: 0 });
+                const c = cajas.get(k);
+                c.n++; c.costo += (e.costo || 0) + (e.costoMant || 0);
+                const col = e.color || 'Sin color';
+                c.colores[col] = (c.colores[col] || 0) + 1;
+                if ((eqDias(e.fechaIngreso) ?? 0) > EQ_DIAS_AMARILLO) c.viejos++;
+            });
+            const filasCajas = [...cajas.values()].sort(porModelo);
+            const suma = campo => filasCajas.reduce((s, c) => s + c[campo], 0);
+            const disponibles = {
+                nombre: 'Disponibles por modelo',
+                columnas: [['Modelo', 20, 'texto'], ['Capacidad', 11, 'texto'], ['Unidades', 10, 'entero'], ['Colores', 40, 'texto'],
+                    ['Precio de lista', 15, 'pesos'], ['Costo total', 16, 'pesos'], [`Más de ${EQ_DIAS_AMARILLO} días`, 12, 'entero']],
+                filas: filasCajas.map(c => [modeloTxt(c.modelo), c.capacidad, c.n,
+                    Object.entries(c.colores).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([k, v]) => `${k} ${v}`).join(', '),
+                    eqPrecioDe(c.modelo, c.capacidad) || null, c.costo || null, c.viejos]),
+                total: ['Total', '', suma('n'), '', null, suma('costo') || null, suma('viejos')]
+            };
+
+            const precios = {
+                nombre: 'Lista de precios',
+                columnas: [['Modelo', 20, 'texto'], ['Capacidad', 11, 'texto'], ['Precio de lista', 15, 'pesos']],
+                filas: [...eqPrecios].sort(porModelo).map(p => [modeloTxt(p.modelo), p.capacidad, p.precio || null])
+            };
+            return [equipos, disponibles, precios];
+        }
+
+        // ----- Armado del .xlsx (XML de Office dentro de un zip; sin librerías) -----
+        function eqExpXml(v) {
+            return String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function eqExpCol(i) {   // 0 → A, 25 → Z, 26 → AA
+            let s = '';
+            for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+            return s;
+        }
+        function eqExpFechaSerie(iso) {   // 'AAAA-MM-DD' → número de fecha de Excel (días desde el 30/12/1899)
+            const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            return m ? Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
+        }
+        // Estilos (índices de cellXfs en eqExpEstilos): 0 texto, 1 encabezado, 2 pesos, 3 fecha, 4 entero, 5-7 fila total
+        function eqExpCelda(ref, tipo, v, total) {
+            if (v == null || v === '') return '';
+            if (tipo === 'fecha') {
+                const n = eqExpFechaSerie(v);
+                if (n != null) return `<c r="${ref}" s="3"><v>${n}</v></c>`;
+            } else if ((tipo === 'pesos' || tipo === 'entero') && typeof v === 'number' && isFinite(v)) {
+                const st = tipo === 'pesos' ? (total ? 6 : 2) : (total ? 7 : 4);
+                return `<c r="${ref}" s="${st}"><v>${Math.round(v)}</v></c>`;
+            }
+            return `<c r="${ref}" t="inlineStr" s="${total ? 5 : 0}"><is><t xml:space="preserve">${eqExpXml(v)}</t></is></c>`;
+        }
+        function eqExpHojaXml(h) {
+            const filas = [`<row r="1">${h.columnas.map((c, i) => `<c r="${eqExpCol(i)}1" t="inlineStr" s="1"><is><t>${eqExpXml(c[0])}</t></is></c>`).join('')}</row>`];
+            h.filas.forEach((f, j) => {
+                const r = j + 2;
+                filas.push(`<row r="${r}">${f.map((v, i) => eqExpCelda(eqExpCol(i) + r, h.columnas[i][2], v, false)).join('')}</row>`);
+            });
+            const ultFila = h.filas.length + 1 + (h.total ? 1 : 0);
+            if (h.total) filas.push(`<row r="${ultFila}">${h.total.map((v, i) => eqExpCelda(eqExpCol(i) + ultFila, h.columnas[i][2], v, true)).join('')}</row>`);
+            const ultCol = eqExpCol(h.columnas.length - 1);
+            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+                `<dimension ref="A1:${ultCol}${ultFila}"/>` +
+                '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>' +
+                '<sheetFormatPr defaultRowHeight="15"/>' +
+                `<cols>${h.columnas.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c[1]}" customWidth="1"/>`).join('')}</cols>` +
+                `<sheetData>${filas.join('')}</sheetData>` +
+                (h.filtro ? `<autoFilter ref="A1:${ultCol}${h.filas.length + 1}"/>` : '') +
+                `<ignoredErrors><ignoredError sqref="A1:${ultCol}${ultFila}" numberStoredAsText="1"/></ignoredErrors>` +
+                '</worksheet>';
+        }
+        function eqExpEstilos() {
+            const xf = (num, font, fill, extra = '') => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0"` +
+                `${num ? ' applyNumberFormat="1"' : ''}${font ? ' applyFont="1"' : ''}${fill ? ' applyFill="1"' : ''}${extra}`;
+            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;\\ #,##0"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts>' +
+                '<fonts count="3"><font><sz val="11"/><name val="Arial"/><family val="2"/></font>' +
+                '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/><family val="2"/></font>' +
+                '<font><b/><sz val="11"/><name val="Arial"/><family val="2"/></font></fonts>' +
+                '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FF0F1714"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFECF7F0"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+                '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+                '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+                '<cellXfs count="8">' +
+                xf(0, 0, 0, '/>') +
+                xf(0, 1, 2, ' applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>') +
+                xf(164, 0, 0, '/>') + xf(165, 0, 0, '/>') + xf(1, 0, 0, '/>') +
+                xf(0, 2, 3, '/>') + xf(164, 2, 3, '/>') + xf(1, 2, 3, '/>') +
+                '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+        }
+        async function eqExpXlsx(hojas) {
+            const ns = 'http://schemas.openxmlformats.org';
+            const nombres = hojas.map(h => h.nombre.replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31));
+            const filtro = hojas.map((h, i) => h.filtro
+                ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${eqExpXml(nombres[i])}'!$A$1:$${eqExpCol(h.columnas.length - 1)}$${h.filas.length + 1}</definedName>` : '').join('');
+            const archivos = [
+                { nombre: '[Content_Types].xml', texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                    `<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+                    '<Default Extension="xml" ContentType="application/xml"/>' +
+                    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+                    hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') +
+                    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+                { nombre: '_rels/.rels', texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                    `<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+                { nombre: 'xl/workbook.xml', texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                    `<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>` +
+                    nombres.map((n, i) => `<sheet name="${eqExpXml(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets>' +
+                    (filtro ? `<definedNames>${filtro}</definedNames>` : '') + '</workbook>' },
+                { nombre: 'xl/_rels/workbook.xml.rels', texto: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+                    `<Relationships xmlns="${ns}/package/2006/relationships">` +
+                    hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') +
+                    `<Relationship Id="rId${hojas.length + 1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+                { nombre: 'xl/styles.xml', texto: eqExpEstilos() },
+                ...hojas.map((h, i) => ({ nombre: `xl/worksheets/sheet${i + 1}.xml`, texto: eqExpHojaXml(h) }))
+            ];
+            return eqExpZip(archivos);
+        }
+
+        // ----- Zip (comprimido si el navegador sabe, si no "guardado" sin comprimir: ambos los abre Excel) -----
+        const EQ_EXP_CRC = (() => {
+            const t = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+            return t;
+        })();
+        function eqExpCrc32(b) {
+            let c = 0xFFFFFFFF;
+            for (let i = 0; i < b.length; i++) c = EQ_EXP_CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
+            return (c ^ 0xFFFFFFFF) >>> 0;
+        }
+        async function eqExpComprimir(datos) {
+            if (typeof CompressionStream !== 'function') return null;
+            try {
+                const salida = new Blob([datos]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+                return new Uint8Array(await new Response(salida).arrayBuffer());
+            } catch (e) { return null; }   // navegador sin 'deflate-raw': va sin comprimir
+        }
+        async function eqExpZip(archivos) {
+            const enc = new TextEncoder();
+            const ahora = new Date();
+            const hora = (ahora.getHours() << 11) | (ahora.getMinutes() << 5) | (ahora.getSeconds() >> 1);
+            const dia = ((ahora.getFullYear() - 1980) << 9) | ((ahora.getMonth() + 1) << 5) | ahora.getDate();
+            const partes = [], central = [];
+            let pos = 0;
+            for (const a of archivos) {
+                const nombre = enc.encode(a.nombre), datos = enc.encode(a.texto), crc = eqExpCrc32(datos);
+                const comprimido = await eqExpComprimir(datos);
+                const metodo = comprimido ? 8 : 0, cuerpo = comprimido || datos;
+                const cab = (firma, largo) => { const v = new DataView(new ArrayBuffer(largo)); v.setUint32(0, firma, true); return v; };
+                const loc = cab(0x04034b50, 30);
+                loc.setUint16(4, 20, true); loc.setUint16(6, 0x0800, true); loc.setUint16(8, metodo, true);
+                loc.setUint16(10, hora, true); loc.setUint16(12, dia, true); loc.setUint32(14, crc, true);
+                loc.setUint32(18, cuerpo.length, true); loc.setUint32(22, datos.length, true); loc.setUint16(26, nombre.length, true);
+                partes.push(new Uint8Array(loc.buffer), nombre, cuerpo);
+                const cen = cab(0x02014b50, 46);
+                cen.setUint16(4, 20, true); cen.setUint16(6, 20, true); cen.setUint16(8, 0x0800, true); cen.setUint16(10, metodo, true);
+                cen.setUint16(12, hora, true); cen.setUint16(14, dia, true); cen.setUint32(16, crc, true);
+                cen.setUint32(20, cuerpo.length, true); cen.setUint32(24, datos.length, true); cen.setUint16(28, nombre.length, true);
+                cen.setUint32(42, pos, true);
+                central.push(new Uint8Array(cen.buffer), nombre);
+                pos += 30 + nombre.length + cuerpo.length;
+            }
+            const tamCentral = central.reduce((s, p) => s + p.length, 0);
+            const fin = new DataView(new ArrayBuffer(22));
+            fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+            fin.setUint32(12, tamCentral, true); fin.setUint32(16, pos, true);
+            return new Blob([...partes, ...central, new Uint8Array(fin.buffer)], { type: EQ_EXP_TIPO });
+        }
+
+        // En iPhone, "Compartir" (necesita un toque nuevo: armar el archivo pudo tardar); en lo demás, descarga.
+        async function eqExpEntregar(blob, nombre) {
+            let archivo = null;
+            try { archivo = new File([blob], nombre, { type: EQ_EXP_TIPO }); } catch (e) { /* navegador viejo: se descarga */ }
+            let compartible = false;
+            try { compartible = !!(archivo && pwaEsIphone() && navigator.canShare && navigator.canShare({ files: [archivo] })); } catch (e) { /* no */ }
+            if (compartible) {
+                const si = await valConfirmar('📊 Excel listo',
+                    `<strong>${escHtml(nombre)}</strong><br>Toca <strong>Guardar o compartir</strong> y elige "Guardar en Archivos", WhatsApp o correo.`,
+                    '📤 Guardar o compartir', 'Cerrar');
+                if (!si) return 'cancelado';
+                try { await navigator.share({ files: [archivo], title: nombre }); return 'compartido'; }
+                catch (e) {
+                    if (e && e.name === 'AbortError') return 'cancelado';
+                    console.warn('No se pudo compartir el Excel; se descarga:', e);
+                }
+            }
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = nombre; a.style.display = 'none';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            return 'descargado';
+        }
+
         function eqActualizarBarraAdmin() {
             const barra = document.getElementById('eq-admin-barra');
             const btn = document.getElementById('eq-btn-admin');

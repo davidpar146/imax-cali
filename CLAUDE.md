@@ -69,7 +69,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D) |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
-| Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin; búsqueda por palabras y 🛒 Vender (Tanda E) |
+| Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin; búsqueda por palabras y 🛒 Vender (Tanda E); ⬇️ Exportar Excel (admin) |
 | Buscar Remisión      | `bsq…`           | Índice local de remisiones (IndexedDB `imax_buscar`), búsqueda y detalle (con atajos a Garantía / Anular) |
 | Resumen del día      | `res…`           | Cifras del día; solo el administrador, con su clave (Tanda D) |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
@@ -358,6 +358,15 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   relee otra vez, salta lo que tuvo otro movimiento, los devuelve a Disponible, quita la nota "No apareció en el conteo
   del …" (`eqQuitarNota`) y deja movimiento "Se deshizo el conteo del …". Nació por el conteo del 15/12/2026, aplicado
   con un archivo de equipos nuevos: pasó 124 Disponibles a Por revisar.
+- **Equipos — ⬇️ Exportar Excel** (solo admin, pedido de David del 24/12/2026, `eqExp…`): botón `eq-btn-exportar` junto a
+  Cargar Excel → `eqExportarExcel()` (bloqueo `eqExportando`; relee la hoja con `eqLeerInventario(false)` y, si no puede,
+  usa lo de pantalla y lo dice). Arma un `.xlsx` real **sin librerías** (`eqExpXlsx` → XML de Office; `eqExpZip` comprime
+  con `CompressionStream('deflate-raw')` y, si el navegador no sabe, lo guarda sin comprimir). Hojas (`eqExpArmarHojas`):
+  **Equipos** (todos, orden estado → modelo; IMEI como texto, fechas y pesos como número, filtros y encabezado fijo;
+  costo, costo total y "Margen a lista" igual que en pantalla), **Disponibles por modelo** (unidades, colores, precio,
+  costo, más de 30 días y fila Total) y **Lista de precios**. Nombre `Inventario-Equipos-IMAX-AAAA-MM-DD.xlsx`. iPhone:
+  `valConfirmar` "📤 Guardar o compartir" → `navigator.share` (necesita un toque nuevo); lo demás descarga. Lleva costos:
+  nunca mostrárselo al asesor. No es el formato de Cargar Excel (ese es el del programa anterior).
 - **Equipos ← Remisiones (Fase 2)**: al guardar una remisión, `eqRegistrarDesdeRemision()` (después de
   `registrarCobrosPendientes`) pasa a **Vendido** cada ítem propio con IMEI (fecha, `Vendido en Remision-NNNN`,
   precio, remisión) y mete cada **retoma** de iPhone como **Por revisar** con costo = valor de la retoma (si el
