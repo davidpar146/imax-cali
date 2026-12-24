@@ -244,8 +244,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 - **Retoma estandarizada (24/12/2026, pedido de David, `ret…`)**: en vez del texto libre, la retoma se elige con
   `retoma-modelo` (select agrupado por generación, `retPrepararSelector` al elegir Retoma) → chips `<button>` de capacidad
   (`retoma-capacidad-chips`, estado `retCapacidad`) y de color (`retoma-color-chips` con punto de color `eqPuntoColor` y
-  "✏️ Otro" → `retoma-color-otro`; estado `retColor`, `RET_OTRO`) → `retoma-bateria` (100 % … `retomaBateriaMinima` 50 %,
-  "Menos de 50 %", "No se ve"). Catálogo en `CONFIG_NEGOCIO.retomaModelos` (modelo, capacidades, colores con los nombres del
+  "✏️ Otro" → `retoma-color-otro`; estado `retColor`, `RET_OTRO`) → `retoma-bateria` (desde el 24/12/2026 se escribe con
+  el teclado de números, pedido de David: solo cifras, de 1 a 100, se guarda "89%"; botón `retoma-bateria-nose` "No se ve"
+  → `retBateriaNoSeVe` / estado `retBateriaNoSe`, que se quita al escribir un número, `retBateriaEscrita`). Catálogo en `CONFIG_NEGOCIO.retomaModelos` (modelo, capacidades, colores con los nombres del
   inventario; del más nuevo al más viejo; un modelo nuevo se agrega ahí) más lo que ya tienen `eqEquipos` / `eqPrecios`
   (`retModelos`); sin capacidades o colores conocidos usa `retomaCapacidades` / `retomaColores`. Al cambiar de modelo se
   conserva lo que exista en el nuevo (`retModeloCambio`). "✏️ Otro equipo" muestra `retoma-descripcion` (texto, obligatorio)

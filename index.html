@@ -1194,6 +1194,11 @@
         .ret-chip-otro { border-style: dashed; }
         .ret-chips.val-error { outline: 2px solid var(--danger); outline-offset: 3px; border-radius: 10px; }
         .ret-ayuda { font-size: 0.75rem; color: var(--gray-500); margin-top: 0.3rem; }
+        .ret-bateria-fila { display: flex; gap: 0.5rem; align-items: center; }
+        .ret-bateria-campo { position: relative; flex: 0 1 9rem; }
+        .ret-bateria-campo input { padding-right: 2rem; font-size: 1.05rem; font-weight: 600; }
+        .ret-bateria-pct { position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--gray-500);
+            font-weight: 700; pointer-events: none; }
         .ret-resumen { background: var(--marca-tinte, #ecf7f0); border: 1px solid var(--marca-tinte-borde, #a7dcbc); border-radius: 8px;
             padding: 0.6rem 0.75rem; font-weight: 700; margin-bottom: 1rem; color: var(--gray-700); }
         .datos-pregunta { font-size: 0.9rem; line-height: 1.45; color: var(--gray-700); margin-bottom: 0.75rem; }
@@ -1533,8 +1538,15 @@
                 </div>
                 <div class="form-group" id="retoma-bateria-group" style="display:none;">
                     <label for="retoma-bateria" id="retoma-bateria-label">Salud de la batería *</label>
-                    <select id="retoma-bateria" onchange="retPintarResumen()"></select>
-                    <div class="ret-ayuda">🔋 Ajustes → Batería → Salud de la batería</div>
+                    <!-- Pedido de David (24/12/2026): se escribe con el teclado de números (antes era una lista). -->
+                    <div class="ret-bateria-fila">
+                        <div class="ret-bateria-campo">
+                            <input type="text" id="retoma-bateria" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Ej: 89" autocomplete="off" oninput="retBateriaEscrita()">
+                            <span class="ret-bateria-pct" aria-hidden="true">%</span>
+                        </div>
+                        <button type="button" class="ret-chip" id="retoma-bateria-nose" aria-pressed="false" onclick="retBateriaNoSeVe()">No se ve</button>
+                    </div>
+                    <div class="ret-ayuda">🔋 Ajustes → Batería → Salud de la batería. "No se ve" si el celular pide servicio o no la muestra.</div>
                 </div>
                 <div class="ret-resumen" id="retoma-resumen" style="display:none;"></div>
                 <div class="form-row">
@@ -3274,7 +3286,6 @@
             retomaCapacidades: ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'],
             retomaColores: ['Negro', 'Blanco', 'Plateado', 'Dorado', 'Grafito', 'Azul', 'Celeste', 'Verde', 'Morado', 'Lila',
                 'Rosado', 'Rojo', 'Amarillo', 'Naranja', 'Natural', 'Desierto', 'Ultramar', 'Titanio'],
-            retomaBateriaMinima: 50,   // el selector de batería va de 100 % a este valor; debajo: "Menos de…" y "No se ve"
             // Autorización de datos personales que se le pregunta al cliente antes de guardar la remisión (Ley 1581 de 2012).
             // {negocio} se cambia por el nombre. Si se cambia el texto, cambiar también la versión: cada remisión guarda la
             // versión y el texto que se le leyó al cliente.
@@ -5780,7 +5791,8 @@
                 if (!ret.otro && !ret.color) {
                     valMarcarCampo(retColor === RET_OTRO ? 'retoma-color-otro' : 'retoma-color-chips', 'Elige el color del equipo en retoma'); return;
                 }
-                if (!ret.otro && !ret.bateria) { valMarcarCampo('retoma-bateria', 'Elige la salud de la batería'); return; }
+                if (ret.bateriaMal) { valMarcarCampo('retoma-bateria', 'La salud de la batería va de 1 a 100 %'); return; }
+                if (!ret.otro && !ret.bateria) { valMarcarCampo('retoma-bateria', 'Escribe la salud de la batería (o toca "No se ve")'); return; }
                 if (!retomaImei) { valMarcarCampo('retoma-imei', 'Ingrese IMEI del equipo en retoma'); return; }
                 if (!(await valConfirmarImei(retomaImei, 'retoma-imei', 'de la retoma'))) return;
                 payment.retomaItem = {
@@ -5989,6 +6001,7 @@
         const RET_OTRO = '__otro';
         let retCapacidad = '';
         let retColor = '';   // un color de la lista, o RET_OTRO (escrito en retoma-color-otro)
+        let retBateriaNoSe = false;   // botón "No se ve" (el celular pide servicio o no muestra la batería)
 
         function retModelos() {
             const mapa = new Map();
@@ -6050,14 +6063,6 @@
                     gr.modelos.map(m => `<option value="${escHtml(m)}">iPhone ${escHtml(m)}</option>`).join('') + '</optgroup>').join('') +
                 `<option value="${RET_OTRO}">✏️ Otro equipo (escribirlo)</option>`;
             sel.value = [...sel.options].some(o => o.value === antes) ? antes : '';
-            const bat = document.getElementById('retoma-bateria');
-            if (bat && !bat.options.length) {
-                const min = Math.max(1, Math.min(100, Number(CONFIG_NEGOCIO.retomaBateriaMinima) || 50));
-                let html = '<option value="">Seleccione…</option>';
-                for (let n = 100; n >= min; n--) html += `<option value="${n}%">${n} %</option>`;
-                html += `<option value="Menos de ${min}%">Menos de ${min} %</option><option value="No se ve">No se ve / pide servicio</option>`;
-                bat.innerHTML = html;
-            }
             retPintarOpciones();
         }
 
@@ -6111,15 +6116,20 @@
         function retLeer() {
             const v = document.getElementById('retoma-modelo').value;
             const otro = v === RET_OTRO;
-            const bateria = document.getElementById('retoma-bateria').value || '';
+            // Batería escrita con el teclado: 1 a 100 → "89%"; "No se ve" con su botón. bateriaMal: escrita pero fuera de rango.
+            const batTxt = (document.getElementById('retoma-bateria').value || '').replace(/\D/g, '');
+            const n = batTxt ? parseInt(batTxt, 10) : NaN;
+            const bateriaOk = n >= 1 && n <= 100;
+            const bateria = retBateriaNoSe ? 'No se ve' : bateriaOk ? `${n}%` : '';
+            const bateriaMal = !retBateriaNoSe && !!batTxt && !bateriaOk;
             if (otro) {
                 const descripcion = document.getElementById('retoma-descripcion').value.trim();
-                return { otro: true, modelo: '', capacidad: '', color: '', bateria, descripcion };
+                return { otro: true, modelo: '', capacidad: '', color: '', bateria, bateriaMal, descripcion };
             }
-            if (!v) return { otro: false, modelo: '', capacidad: '', color: '', bateria, descripcion: '' };
+            if (!v) return { otro: false, modelo: '', capacidad: '', color: '', bateria, bateriaMal, descripcion: '' };
             const color = retColor === RET_OTRO ? document.getElementById('retoma-color-otro').value.trim() : retColor;
             const descripcion = `iPhone ${v} ${retCapacidad} ${color}`.replace(/\s+/g, ' ').trim();
-            return { otro: false, modelo: v, capacidad: retCapacidad, color, bateria, descripcion };
+            return { otro: false, modelo: v, capacidad: retCapacidad, color, bateria, bateriaMal, descripcion };
         }
         function retPintarResumen() {
             const caja = document.getElementById('retoma-resumen');
@@ -6129,10 +6139,37 @@
             caja.style.display = listo ? '' : 'none';
             if (listo) caja.textContent = `📱 ${r.descripcion}${r.bateria ? ' · 🔋 ' + (r.bateria === 'No se ve' ? 'batería: no se ve' : r.bateria) : ''}`;
         }
+        // Solo números (máx. 3); escribir un número quita "No se ve".
+        function retBateriaEscrita() {
+            const el = document.getElementById('retoma-bateria');
+            const limpio = (el.value || '').replace(/\D/g, '').slice(0, 3);
+            if (limpio !== el.value) el.value = limpio;
+            if (limpio) retBateriaNoSe = false;
+            retPintarBateria();
+            retPintarResumen();
+        }
+        function retBateriaNoSeVe() {
+            retBateriaNoSe = !retBateriaNoSe;
+            const el = document.getElementById('retoma-bateria');
+            if (retBateriaNoSe && el) {
+                el.value = '';
+                el.classList.remove('val-error');
+                document.querySelectorAll('.val-msg[data-val-de="retoma-bateria"]').forEach(m => m.remove());
+            }
+            retPintarBateria();
+            retPintarResumen();
+        }
+        function retPintarBateria() {
+            const b = document.getElementById('retoma-bateria-nose');
+            if (!b) return;
+            b.classList.toggle('activo', retBateriaNoSe);
+            b.setAttribute('aria-pressed', String(retBateriaNoSe));
+        }
         function retLimpiar() {
-            retCapacidad = ''; retColor = '';
+            retCapacidad = ''; retColor = ''; retBateriaNoSe = false;
             const poner = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
             poner('retoma-modelo', ''); poner('retoma-descripcion', ''); poner('retoma-color-otro', ''); poner('retoma-bateria', '');
+            retPintarBateria();
             retPintarOpciones();
         }
 
