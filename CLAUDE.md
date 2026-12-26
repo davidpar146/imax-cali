@@ -63,10 +63,10 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 
 | Módulo               | Prefijo JS / IDs | Qué hace |
 |----------------------|------------------|----------|
-| Remisiones           | (base) `item-`, `payment-`, `estado-`; `ret…`, `datos…` | Venta: consecutivo, ítems propios/prestados, pagos, fotos, OCR IMEI, código de barras; retoma con selectores y autorización de datos (24/12/2026) |
+| Remisiones           | (base) `item-`, `payment-`, `estado-`; `ret…`, `datos…`, `comp…` | Venta: consecutivo, ítems propios/prestados, pagos, fotos, OCR IMEI, código de barras; retoma con selectores y autorización de datos (24/12/2026); comprobante en imagen por WhatsApp (26/12/2026) |
 | Mantenimientos       | `mant…`          | **Oculto del menú desde la Tanda D** (no hacen soporte técnico; el equipo en mantenimiento se lleva en Equipos). El código sigue |
 | Garantías / Cambios  | `gar…`           | Cambio de equipo, diferencia de precios, autorización por clave |
-| Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D) |
+| Pagar Prestadores    | `prest…`         | Agrupa equipos prestados pendientes y registra pagos; solo el administrador, con su clave (Tanda D); comprobante del pago generado en imagen, sin foto (26/12/2026) |
 | Ingresos Pendientes  | `ing…`           | Cobros a empresas financieras |
 | Inventario / Gastos  | `inv…`, `gas…`   | Inventario (bajas con aprobación) y Gastos (menú 💸, clave + `registrar_gastos`, totales por categoría) |
 | Equipos (inventario de iPhones) | `eq…` | Disponibilidad, rotación, precios de lista; costo solo admin; búsqueda por palabras y 🛒 Vender (Tanda E); ⬇️ Exportar Excel (admin) |
@@ -74,6 +74,7 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 | Resumen del día      | `res…`           | Cifras de un día o de un rango de fechas, utilidad bruta y ganancia potencial de retomas (24/12/2026); solo el administrador, con su clave (Tanda D) |
 | Anular Remisión      | `anul…`          | Anulación completa: verifica, confirma y anula Prestado-/Cobro- sin dinero |
 | Ingreso / App instalable | `sesion…`, `pwa…` | Entrar sin pedir la cuenta, Cerrar sesión de Google, 📲 Instalar app |
+| Imagen para compartir | `img…`          | Dibuja un comprobante en PNG (canvas, sin librerías) y lo comparte con el menú del celular; lo usan Remisiones, Buscar y Pagar Prestadores (26/12/2026) |
 
 ### Convenciones de naming ya en uso
 - Selector de prestadores en Remisiones: `prest-chips-list`, `item-prestado-por`, `prestadoresLista` (lista compartida).
@@ -178,21 +179,48 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
 - **Comprobante por WhatsApp (Fase 3, `comp…`)**: el modal de éxito de Remisiones trae encabezado `comp-encabezado`
   (nombre; logo y teléfono de `CONFIG_NEGOCIO.logo` / `.telefono` solo si están definidos, `compPintarEncabezado`) y el
   botón `comp-btn-whatsapp` → `compEnviarWhatsApp()`. `guardarDocumento` copia la remisión en `compUltimaVenta` antes de
-  `limpiarTodo` y llama `compPrepararModal()` dentro de try/catch (nunca frena la venta). `compArmarMensaje(doc)` recibe
-  una remisión con el formato del JSON de Drive (sirve para remisiones viejas y para "Buscar Remisión"): número, fecha
+  `limpiarTodo` y llama `compPrepararModal()` dentro de try/catch (nunca frena la venta). **Desde el 26/12/2026 (pedido
+  de David) el comprobante va como imagen, no como texto** (ver "Comprobante en imagen"). `compArmarMensaje(doc)` (la
+  versión en texto, que ya no se envía) recibe una remisión con el formato del JSON de Drive: número, fecha
   en hora de Colombia, cliente, asesor(es), ítems con precio e IMEI (accesorio sin su código, obsequio 🎁), total,
   pagos con recargo (`recFormaLabel`; ADDI con cupo usado), retoma con IMEI, total pagado, recargos aparte, saldo
   pendiente y "¡Gracias por su compra! 🙌". **Nunca** lleva costo, prestador, estado, notas ni NIT.
-  `compTelefonoColombia` → `57` + celular de 10 dígitos que empieza por 3 (abre el chat directo); si no, `wa.me/?text=`
-  para elegir el contacto (lo dice `comp-whatsapp-nota`).
+  `compTelefonoColombia` → `57` + celular de 10 dígitos que empieza por 3; lo usa "💬 Abrir chat del cliente"
+  (`comp-btn-chat` → `compAbrirChatCliente` / `compAbrirChat(telefono)`: `wa.me/57…` sin texto; si no es celular
+  colombiano avisa y no abre nada). `comp-whatsapp-nota` explica los dos botones.
   Ventana de guardado (Tanda B): título "Remisión #0042 guardada" (`success-doc-number`), caja `.comp-exito-caja` con los
   mismos ids de siempre (`success-fecha`, `-cliente`, `-nit`, `-telefono`, `-asesores`, `success-items`) y los totales
   `success-total-venta`, `success-total` (pagado), `success-recargos-fila` y `success-saldo-fila` (saldo en rojo), que
   pinta `compPintarExito(doc)` desde el JSON guardado (productos con `compDescripcion`: sin código interno; obsequio 🎁;
-  IMEI). **Nunca** costo, prestador, estado ni notas. WhatsApp, su nota y Aceptar van en `.comp-exito-acciones`
+  IMEI). **Nunca** costo, prestador, estado ni notas. WhatsApp, Abrir chat, su nota y Aceptar van en `.comp-exito-acciones`
   (`position: sticky` al pie: siempre a la vista aunque la venta sea larga). Se conservan el logo (64 px), el
   `.exito-check` oculto y `success-cola`. Garantías muestra "Garantía #0008-02" (`gar-success-doc-number`; el archivo
   sigue `Garantia-0008-02`).
+- **Comprobante en imagen (26/12/2026, pedido de David; `img…`, `compBloques`, `prest…Comprobante`)**: en vez del texto por
+  `wa.me`, se comparte una imagen PNG de 1080 px de ancho, fondo blanco, sin librerías y **sin emojis** (`imgTexto` quita
+  también los que se escriban). Arriba el logo (`CONFIG_NEGOCIO.logo`), el nombre y el teléfono solo si está definido
+  (`imgDibujar`; nunca datos de Skadii). `imgCanvas(bloques)` dibuja los bloques (`titulo`, `aviso` = franja roja, `dato`,
+  `seccion`, `item`, `linea`, `total`, `nota`); `imgPreparar` la arma **antes del toque** (el menú de compartir solo se abre
+  con un toque) y `imgCompartirPreparada` → `imgCompartir`: `navigator.canShare` + `navigator.share({ files: [File PNG] })`;
+  si el asesor cierra el menú (`AbortError`) no hace nada más; si el celular no comparte archivos o lo rechaza, la muestra
+  en `img-vista-modal` (z-index 2300, encima de las ventanas de éxito) para mantenerla presionada o "⬇️ Descargar imagen"
+  (`imgMostrarVista` / `imgCerrarVista`, que libera la imagen). **Remisión** (`compBloques(doc, anulada)`, formato del JSON o
+  del índice de Buscar): número, fecha y hora (Colombia), cliente, asesor(es), productos con precio u "Obsequio" e IMEI,
+  total, pagado, recargos aparte, saldo si falta, pagos con el recargo que ve el cliente (ADDI con cupo usado; retoma con
+  batería e IMEI), autorización de datos y "¡Gracias por su compra!". **Nunca** costo, prestador, estado, notas ni NIT.
+  `compImagenPreparar(doc, anulada)` (registro `compImagen`) se llama en `compPrepararModal` y en `bsqAbrirDetalle`;
+  `compEnviarWhatsApp(doc, anulada)` comparte `Remision-NNNN.png`. Anulada: franja "ANULADA · Este comprobante ya no es
+  válido" y confirmación en `bsqEnviarWhatsApp`. **Pagar Prestadores**: sin botón de foto ni validación (transferencia /
+  tarjeta ya no la piden; `prestSoporte` salió de los mapas de fotos). Al confirmar, `prestRegistrarPago` junta en
+  `equiposPagados` solo lo que SÍ quedó (archivo con PATCH correcto) y `prestComprobanteGuardar` arma "Comprobante de pago"
+  (`prestBloquesComprobante`: fecha y hora, pagado a, método, referencia, registró, equipos con descripción, IMEI,
+  remisión / garantía y valor, "Valor de los equipos" si difiere, total pagado y nota). En un pago a medias el total es su
+  parte del monto (monto × costo pagado / costo elegido). Comparte `Pago-<prestador>-AAAA-MM-DD.png` (`prestCompartirImagen`,
+  botones `prest-exito-compartir` "📲 Enviar comprobante por WhatsApp" y `prest-error-compartir` "📲 Enviar comprobante de
+  lo pagado", este solo si algo quedó pagado; estado en `prest-exito-imagen-estado`) y la guarda en Drive en JPEG por la
+  cola (paso `imagen`, carpeta `recibosCaja`, `Pago-<prestador>-<ms>-Comprobante.jpg`; el pago guarda `soporte_foto: true`
+  y `soporte_archivo`, el formato de siempre). Si no sube, el pago ya quedó: la cola la reintenta y nunca repite el pago.
+  Volver a pagar lo que faltó arma su propio comprobante (no hay foto que arrastrar).
 - **Buscar Remisión (Fase 4, `bsq…`)**: menú `menu-buscar` → `modulo-buscar`. Índice en IndexedDB **`imax_buscar`** (base
   propia, almacenes `remisiones` por `nombre` y `meta`; no se toca la versión de `imax_cola`). `bsqResumen` guarda cada
   `Remision-NNNN.json` con los mismos nombres de campo pero **sin costo, prestadoPor, estado ni notas de ítem**.
@@ -201,8 +229,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   (carpeta `facturas`, y también `remisiones`). Nunca lanza error: sin internet o con la sesión vencida usa lo del
   celular y lo dice en `bsq-estado`. `bsqFiltrar`: número (`3`, `#3`, `remisión 3`), cliente sin tildes (todas las
   palabras), y con 3+ dígitos parte del NIT, teléfono o IMEI (ítems y retomas); máx. 50, más reciente primero. Detalle
-  `bsq-detalle-modal` (`bsqAbrirDetalle`, también desde el Resumen) con 📄 Abrir en Drive y 📲 WhatsApp
-  (`compEnviarWhatsApp`; oculto si está anulada). Fechas que se muestran / día de una remisión: `bsqFechaCorta` /
+  `bsq-detalle-modal` (`bsqAbrirDetalle`, también desde el Resumen) con 📲 Enviar imagen (`bsqEnviarWhatsApp`), 💬 Abrir chat
+  (`bsqAbrirChat`) y 📄 Abrir en Drive. Desde el 26/12/2026 el botón también sale en la anulada: la imagen lleva la franja
+  roja y antes pregunta con `valConfirmar` (botón rojo). Fechas que se muestran / día de una remisión: `bsqFechaCorta` /
   `bsqDiaDe` (hora de Colombia, sirve para las viejas en UTC).
 - **Resumen del día (Fase 4, `res…`)**: menú `menu-resumen` → `modulo-resumen`. Entra con clave y **solo el
   administrador** (Tanda D, decisión de David: `resEntrar` / `resPintarIngreso` usan `esAdministrador`; `ver_resumen` ya
@@ -493,8 +522,9 @@ Respetar SIEMPRE el prefijo del módulo al añadir código:
   filtro conserva lo marcado (`prestReaplicarSeleccion`) y el "Pagado" (`prestResumenUltimo`), tarjetas plegables
   (`.prestador-body:not(.open)`; abiertas si hay 1 o 2 prestadores), ≥15 días en `.prest-dias-alerta`. `prestConfirmarPago`
   es el envoltorio con bloqueo (`prestPagando`) de `prestRegistrarPago`; si el monto difiere del costo de los equipos
-  pregunta con `valConfirmar`. La foto del comprobante va por la cola (paso `imagen`, carpeta `recibosCaja`) y el pago guarda
-  `soporte_archivo`; si no sube ya no marca "Pago no completado". Ingresos: `ingDiasParaCobro` / `ingFechaEsperada` /
+  pregunta con `valConfirmar`. El comprobante (desde el 26/12/2026, generado por la app en vez de la foto) va por la cola
+  (paso `imagen`, carpeta `recibosCaja`) y el pago guarda `soporte_archivo`; si no sube ya no marca "Pago no completado".
+  Ingresos: `ingDiasParaCobro` / `ingFechaEsperada` /
   `ingOrdenVenta` (VENCIDA, ⏰ Hoy, ⏰ Nd con ≤5 días; la tarjeta cuenta vencidas y "por vencer" igual que el detalle); si
   al abrir la empresa faltó leer algún cobro (`ingLecturaIncompleta`), `ingAplicarPago` pregunta antes de repartir; la foto
   va por la cola y cada abono guarda `soporte_archivo`.
